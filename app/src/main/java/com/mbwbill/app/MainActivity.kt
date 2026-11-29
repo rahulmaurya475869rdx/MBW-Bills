@@ -5,13 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.platform.LocalContext
@@ -39,16 +33,13 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun AppRoot() {
     val context = LocalContext.current
-    // Check karo folder selected hai ya nahi
     var hasFolder by remember { mutableStateOf(StorageManager.getFolderUri(context) != null) }
 
     MaterialTheme {
         Surface(modifier = Modifier.fillMaxSize()) {
             if (!hasFolder) {
-                // Agar folder nahi hai, to Setup Screen dikhao
                 SetupScreen(onFolderSelected = { hasFolder = true })
             } else {
-                // Folder hai, to main app chalao
                 MainAppNavigation()
             }
         }
@@ -59,6 +50,11 @@ fun AppRoot() {
 fun MainAppNavigation() {
     val nav = rememberNavController()
     val vm: MainViewModel = viewModel()
+
+    // 👇 APP KHULTE HI YA FOLDER SELECT HOTE HI DATA LOAD KAREGA
+    LaunchedEffect(Unit) {
+        vm.syncFromFolder()
+    }
 
     NavHost(navController = nav, startDestination = "home") {
         composable("home") { entry ->
