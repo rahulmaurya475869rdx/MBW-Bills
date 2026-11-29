@@ -17,11 +17,19 @@ object ImageUtils {
             input.close()
             if (bitmap == null) return@withContext ""
 
-            val scaled = if (bitmap.width > 1280) {
-                val ratio = 1280f / bitmap.width
-                Bitmap.createScaledBitmap(bitmap, 1280, (bitmap.height * ratio).toInt(), true)
-            } else bitmap
+            // 👇 Size aur Text readability ka balance (1080p Max, 80% Quality)
+            val maxWidth = 1080
+            val maxHeight = 1920
+            var width = bitmap.width
+            var height = bitmap.height
 
+            if (width > maxWidth || height > maxHeight) {
+                val ratio = minOf(maxWidth.toFloat() / width, maxHeight.toFloat() / height)
+                width = (width * ratio).toInt()
+                height = (height * ratio).toInt()
+            }
+
+            val scaled = Bitmap.createScaledBitmap(bitmap, width, height, true)
             val fileName = "img_${System.currentTimeMillis()}.jpg"
             val imagesFolder = StorageManager.getImagesFolder(context)
             
@@ -30,18 +38,19 @@ object ImageUtils {
                 if (file != null) {
                     val outputStream = context.contentResolver.openOutputStream(file.uri)
                     if (outputStream != null) {
-                        scaled.compress(Bitmap.CompressFormat.JPEG, 75, outputStream)
+                        // 80% compression for good text readability
+                        scaled.compress(Bitmap.CompressFormat.JPEG, 80, outputStream)
                         outputStream.close()
                         return@withContext file.uri.toString()
                     }
                 }
             }
             
-            // Fallback agar user ne folder select nahi kiya
+            // Fallback (Agar user ne folder delete kar diya ho)
             val fallbackDir = File(context.filesDir, "images").apply { mkdirs() }
             val fallbackFile = File(fallbackDir, fileName)
             FileOutputStream(fallbackFile).use { out ->
-                scaled.compress(Bitmap.CompressFormat.JPEG, 75, out)
+                scaled.compress(Bitmap.CompressFormat.JPEG, 80, out)
             }
             fallbackFile.absolutePath
             
