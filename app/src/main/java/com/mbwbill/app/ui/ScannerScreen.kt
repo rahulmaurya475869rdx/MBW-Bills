@@ -23,6 +23,7 @@ import androidx.camera.view.PreviewView
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,6 +41,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -83,7 +85,6 @@ fun ScannerScreen(
 
     val cameraProviderFuture = remember { ProcessCameraProvider.getInstance(context) }
     val cameraExecutor = remember { Executors.newSingleThreadExecutor() }
-    var isScanning by remember { mutableStateOf(true) }
     var imageAnalysisRef by remember { mutableStateOf<ImageAnalysis?>(null) }
 
     var previewViewRef by remember { mutableStateOf<PreviewView?>(null) }
@@ -92,8 +93,10 @@ fun ScannerScreen(
     var zoomRatio by remember { mutableFloatStateOf(1.0f) }
     var maxZoom by remember { mutableFloatStateOf(1f) }
 
+    // 👇 Live tracking states
     var detectedBarcode by remember { mutableStateOf<Barcode?>(null) }
     var mappedRect by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    var lastBeepTime by remember { mutableLongStateOf(0L) }
 
     val toneGen = remember { ToneGenerator(AudioManager.STREAM_MUSIC, 100) }
     val vibrator = remember {
@@ -149,33 +152,33 @@ fun ScannerScreen(
                         .build()
                     imageAnalysisRef = imageAnalysis
 
+                    // 👇 Continuous Scanning Logic (Camera kabhi nahi rukega)
                     imageAnalysis.setAnalyzer(cameraExecutor) { imageProxy ->
                         val mediaImage = imageProxy.image
-                        if (mediaImage != null && isScanning) {
+                        if (mediaImage != null) {
                             val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
                             
                             barcodeScanner.process(image)
                                 .addOnSuccessListener { barcodes ->
-                                    if (isScanning) {
-                                        val valid = barcodes.firstOrNull { !it.rawValue.isNullOrBlank() && it.rawValue!!.trim().length > 3 }
-                                        if (valid != null) {
-                                            isScanning = false
-                                            detectedBarcode = valid
-                                            
-                                            // 👇 Mapping logic to draw exact box
-                                            val box = valid.boundingBox
-                                            if (box != null && previewView.width > 0) {
-                                                mappedRect = mapBoundingBoxToView(
-                                                    box = box,
-                                                    imageWidth = imageProxy.width,
-                                                    imageHeight = imageProxy.height,
-                                                    rotationDegrees = imageProxy.imageInfo.rotationDegrees,
-                                                    viewWidth = previewView.width.toFloat(),
-                                                    viewHeight = previewView.height.toFloat()
-                                                )
-                                            }
-
-                                            // Beep & Vibrate
+                                    val valid = barcodes.firstOrNull { !it.rawValue.isNullOrBlank() && it.rawValue!!.trim().length > 3 }
+                                    
+                                    if (valid != null) {
+                                        detectedBarcode = valid
+                                        val box = valid.boundingBox
+                                        if (box != null && previewView.width > 0) {
+                                            mappedRect = mapBoundingBoxToView(
+                                                box = box,
+                                                imageWidth = imageProxy.width,
+                                                imageHeight = imageProxy.height,
+                                                rotationDegrees = imageProxy.imageInfo.rotationDegrees,
+                                                viewWidth = previewView.width.toFloat(),
+                                                viewHeight = previewView.height.toFloat()
+                                            )
+                                        }
+                                        
+                                        // Beep & Vibrate (Sirf har 2 second me ek baar)
+                                        val now = System.currentTimeMillis()
+                                        if (now - lastBeepTime > 2000) {
                                             toneGen.startTone(ToneGenerator.TONE_CDMA_PIP, 150)
                                             if (vibrator.hasVibrator()) {
                                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -185,7 +188,12 @@ fun ScannerScreen(
                                                     vibrator.vibrate(500)
                                                 }
                                             }
+                                            lastBeepTime = now
                                         }
+                                    } else {
+                                        // Agar barcode nahi mila to box aur data gayab karo
+                                        detectedBarcode = null
+                                        mappedRect = null
                                     }
                                 }
                                 .addOnCompleteListener { imageProxy.close() }
@@ -221,7 +229,7 @@ fun ScannerScreen(
             modifier = Modifier.fillMaxSize()
         )
 
-        // 👇 GOOGLE LENS STYLE UI 👇
+        // Canvas to draw Brackets and Dynamic Box
         Canvas(modifier = Modifier.fillMaxSize()) {
             val boxWidth = size.width * 0.75f
             val boxHeight = size.width * 0.75f
@@ -230,13 +238,13 @@ fun ScannerScreen(
 
             val darkColor = Color.Black.copy(alpha = 0.5f)
 
-            // Dark Overlay (Center focus area)
-            drawRect(darkColor, size = Size(size.width, top))
-            drawRect(darkColor, topLeft = Offset(0f, top + boxHeight), size = Size(size.width, size.height - top - boxHeight))
-            drawRect(darkColor, topLeft = Offset(0f, top), size = Size(left, boxHeight))
-            drawRect(darkColor, topLeft = Offset(left + boxWidth, top), size = Size(size.width - left - boxWidth, boxHeight))
-
+            // Dark Overlay (Only show when not scanning)
             if (detectedBarcode == null) {
+                drawRect(darkColor, size = Size(size.width, top))
+                drawRect(darkColor, topLeft = Offset(0f, top + boxHeight), size = Size(size.width, size.height - top - boxHeight))
+                drawRect(darkColor, topLeft = Offset(0f, top), size = Size(left, boxHeight))
+                drawRect(darkColor, topLeft = Offset(left + boxWidth, top), size = Size(size.width - left - boxWidth, boxHeight))
+
                 // Corner Brackets
                 val cornerLen = 40.dp.toPx()
                 val strokeW = 4.dp.toPx()
@@ -255,7 +263,7 @@ fun ScannerScreen(
                 val lineY = top + (boxHeight * scanLineY)
                 drawLine(Color.White.copy(alpha = 0.5f), start = Offset(left, lineY), end = Offset(left + boxWidth, lineY), strokeWidth = 2.dp.toPx())
             } else {
-                // 👇 Draw Green Box EXACTLY on Barcode
+                // 👇 Live tracking Green Box
                 mappedRect?.let { rect ->
                     drawRoundRect(
                         color = Color(0xFF4CAF50),
@@ -265,6 +273,35 @@ fun ScannerScreen(
                         style = Stroke(width = 4.dp.toPx())
                     )
                 }
+            }
+        }
+
+        // 👇 Floating Data Bubble (Barcode ke bilkul niche)
+        mappedRect?.let { rect ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .offset { IntOffset(rect.left.toInt(), (rect.bottom + 16.dp.toPx()).toInt()) }
+                    .background(Color.Black.copy(alpha = 0.8f), RoundedCornerShape(8.dp))
+                    .clickable {
+                        imageAnalysisRef?.clearAnalyzer()
+                        onScanned(detectedBarcode?.rawValue ?: "")
+                    }
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    text = detectedBarcode?.rawValue ?: "",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "USE",
+                    color = Color(0xFF4CAF50),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp
+                )
             }
         }
 
@@ -278,52 +315,8 @@ fun ScannerScreen(
             Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White)
         }
 
-        if (detectedBarcode != null) {
-            Card(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(24.dp)
-                    .fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = detectedBarcode!!.formatName(),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = detectedBarcode!!.rawValue ?: "",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(Modifier.height(16.dp))
-                    
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = {
-                            detectedBarcode = null
-                            mappedRect = null
-                            isScanning = true
-                        }) {
-                            Text("Rescan")
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Button(
-                            onClick = {
-                                imageAnalysisRef?.clearAnalyzer()
-                                onScanned(detectedBarcode!!.rawValue ?: "")
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50))
-                        ) {
-                            Text("Use This", color = Color.White)
-                        }
-                    }
-                }
-            }
-        } else {
+        // Zoom Slider (Only show when not detected to avoid clutter)
+        if (detectedBarcode == null) {
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -359,7 +352,7 @@ fun ScannerScreen(
     }
 }
 
-// 👇 Naya Function: Coordinates mapping ka exact math
+// Mapping function same rahega
 private fun mapBoundingBoxToView(
     box: Rect,
     imageWidth: Int,
@@ -374,10 +367,8 @@ private fun mapBoundingBoxToView(
     val rotatedWidth = if (isRotated) imageHeight.toFloat() else imageWidth.toFloat()
     val rotatedHeight = if (isRotated) imageWidth.toFloat() else imageHeight.toFloat()
 
-    // FILL_CENTER scale calculation
     val scale = max(viewWidth / rotatedWidth, viewHeight / rotatedHeight)
 
-    // Center offset calculation
     val offsetX = (rotatedWidth * scale - viewWidth) / 2f
     val offsetY = (rotatedHeight * scale - viewHeight) / 2f
 
@@ -387,12 +378,4 @@ private fun mapBoundingBoxToView(
     val bottom = box.bottom * scale - offsetY
 
     return androidx.compose.ui.geometry.Rect(left, top, right, bottom)
-}
-
-private fun Barcode.formatName(): String = when (format) {
-    Barcode.FORMAT_CODE_128 -> "CODE_128"
-    Barcode.FORMAT_CODE_39 -> "CODE_39"
-    Barcode.FORMAT_EAN_13 -> "EAN_13"
-    Barcode.FORMAT_QR_CODE -> "QR_CODE"
-    else -> "OTHER (${format})"
 }
