@@ -5,9 +5,10 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 
-@Database(entities = [Customer::class], version = 1, exportSchema = false)
+@Database(entities = [Customer::class, WarrantyCard::class], version = 2, exportSchema = false) // version 2 kiya
 abstract class AppDatabase : RoomDatabase() {
     abstract fun customerDao(): CustomerDao
+    abstract fun warrantyDao(): WarrantyDao
 
     companion object {
         @Volatile private var INSTANCE: AppDatabase? = null
@@ -17,7 +18,9 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "mbwbill.db"
-                ).build().also { INSTANCE = it }
+                )
+                .fallbackToDestructiveMigration() // Testing ke liye purana data clear ho jayega
+                .build().also { INSTANCE = it }
             }
     }
 }
