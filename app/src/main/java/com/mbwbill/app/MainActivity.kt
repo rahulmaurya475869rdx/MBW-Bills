@@ -5,7 +5,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.platform.LocalContext
@@ -15,11 +21,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.mbwbill.app.ui.AddEditScreen
-import com.mbwbill.app.ui.DetailScreen
-import com.mbwbill.app.ui.HomeScreen
-import com.mbwbill.app.ui.ScannerScreen
-import com.mbwbill.app.ui.SetupScreen
+import com.mbwbill.app.ui.*
 import com.mbwbill.app.util.StorageManager
 import com.mbwbill.app.viewmodel.MainViewModel
 
@@ -33,6 +35,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun AppRoot() {
     val context = LocalContext.current
+    // Check karo folder selected hai ya nahi
     var hasFolder by remember { mutableStateOf(StorageManager.getFolderUri(context) != null) }
 
     MaterialTheme {
@@ -51,7 +54,7 @@ fun MainAppNavigation() {
     val nav = rememberNavController()
     val vm: MainViewModel = viewModel()
 
-    // 👇 APP KHULTE HI YA FOLDER SELECT HOTE HI DATA LOAD KAREGA
+    // App khulte hi data load karo
     LaunchedEffect(Unit) {
         vm.syncFromFolder()
     }
@@ -65,6 +68,7 @@ fun MainAppNavigation() {
             LaunchedEffect(scannedResult) {
                 if (scannedResult.isNotBlank()) {
                     vm.setQuery(scannedResult)
+                    vm.addToHistory(scannedResult) // Search history me save karo
                     entry.savedStateHandle.remove<String>("scanned_result")
                 }
             }
@@ -73,7 +77,9 @@ fun MainAppNavigation() {
                 viewModel = vm,
                 onAdd = { nav.navigate("edit/0") },
                 onOpen = { id -> nav.navigate("detail/$id") },
-                onScan = { nav.navigate("scanner") }
+                onScan = { nav.navigate("scanner") },
+                onOpenHistory = { nav.navigate("history") },
+                onOpenWarranty = { nav.navigate("warranty") }
             )
         }
 
@@ -131,6 +137,24 @@ fun MainAppNavigation() {
                     }
                     nav.popBackStack()
                 }
+            )
+        }
+
+        composable("history") {
+            HistoryScreen(
+                viewModel = vm,
+                onBack = { nav.popBackStack() },
+                onSearchItemClick = { query ->
+                    vm.setQuery(query)
+                    nav.popBackStack()
+                }
+            )
+        }
+
+        composable("warranty") {
+            WarrantyScreen(
+                viewModel = vm,
+                onBack = { nav.popBackStack() }
             )
         }
     }
