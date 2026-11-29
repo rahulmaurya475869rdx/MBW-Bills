@@ -62,28 +62,34 @@ fun AddEditScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var name by remember { mutableStateOf("") }
-    var address by remember { mutableStateOf("") }
-    var mobile by remember { mutableStateOf("") }
-
-    var originalCreatedAt by remember { mutableLongStateOf(0L) }
-
-    val listSaverInstance = listSaver<List<String>, String>(
+    
+    // List<String> ko save karne ke liye saver
+    val stringListSaver = listSaver<List<String>, String>(
         save = { it },
         restore = { it }
     )
-    var serialList by rememberSaveable(stateSaver = listSaverInstance) {
+
+    // 👇 Saare variables ab rememberSaveable hain taaki process kill pe data na ude
+    var name by rememberSaveable { mutableStateOf("") }
+    var address by rememberSaveable { mutableStateOf("") }
+    var mobile by rememberSaveable { mutableStateOf("") }
+
+    var originalCreatedAt by rememberSaveable { mutableLongStateOf(0L) }
+    
+    // 👇 Ye flag database se data sirf ek baar load karega
+    var isDataLoaded by rememberSaveable { mutableStateOf(false) }
+
+    var serialList by rememberSaveable(stateSaver = stringListSaver) {
         mutableStateOf(listOf(""))
     }
 
-    var dateOfSale by remember { mutableStateOf("") }
-    var dateOfInvoice by remember { mutableStateOf("") }
-    var billImages by remember { mutableStateOf<List<String>>(emptyList()) }
-    var warrantyImages by remember { mutableStateOf<List<String>>(emptyList()) }
+    var dateOfSale by rememberSaveable { mutableStateOf("") }
+    var dateOfInvoice by rememberSaveable { mutableStateOf("") }
+    var billImages by rememberSaveable(stateSaver = stringListSaver) { mutableStateOf(emptyList()) }
+    var warrantyImages by rememberSaveable(stateSaver = stringListSaver) { mutableStateOf(emptyList()) }
 
     var fullScreenImage by remember { mutableStateOf<String?>(null) }
 
-    // Scan result handler — index + value dono received from savedStateHandle
     LaunchedEffect(scannedIndex, scannedValue) {
         if (scannedValue.isNotBlank() && scannedIndex >= 0) {
             val newList = serialList.toMutableList()
@@ -96,8 +102,9 @@ fun AddEditScreen(
         }
     }
 
+    // 👇 Isme isDataLoaded ka check laga diya hai
     LaunchedEffect(customerId) {
-        if (customerId > 0) {
+        if (customerId > 0 && !isDataLoaded) {
             viewModel.getById(customerId)?.let { c ->
                 originalCreatedAt = c.createdAt
                 name = c.name; address = c.address; mobile = c.mobile
@@ -105,6 +112,7 @@ fun AddEditScreen(
                 dateOfSale = c.dateOfSale; dateOfInvoice = c.dateOfInvoice
                 billImages = parseList(c.billImages)
                 warrantyImages = parseList(c.warrantyImages)
+                isDataLoaded = true // Data load ho gaya
             }
         }
     }
@@ -151,7 +159,6 @@ fun AddEditScreen(
                         modifier = Modifier.weight(1f)
                     )
                     IconButton(onClick = {
-                        // Pass index directly to parent — MainActivity savedStateHandle me store karega
                         onScanSerial(index)
                     }) {
                         Icon(imageVector = Icons.Default.QrCodeScanner, contentDescription = "Scan")
@@ -272,8 +279,11 @@ fun ImageListSection(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var showSourceDialog by remember { mutableStateOf(false) }
-    var tempCameraUri by remember { mutableStateOf<Uri?>(null) }
+    
+    // 👇 Gallery/Camera launch hone par state na khoye isliye rememberSaveable use kiya
+    var showSourceDialog by rememberSaveable { mutableStateOf(false) }
+    var tempCameraUriString by rememberSaveable { mutableStateOf<String?>(null) }
+    val tempCameraUri = tempCameraUriString?.let { Uri.parse(it) }
 
     val cropLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -301,7 +311,7 @@ fun ImageListSection(
         ActivityResultContracts.TakePicture()
     ) { success ->
         if (success && tempCameraUri != null) {
-            startCrop(context, tempCameraUri!!, cropLauncher)
+            startCrop(context, tempCameraUri, cropLauncher)
         }
     }
 
@@ -311,8 +321,9 @@ fun ImageListSection(
         if (isGranted) {
             try {
                 val tempFile = File(context.cacheDir, "camera_${System.currentTimeMillis()}.jpg")
-                tempCameraUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", tempFile)
-                cameraLauncher.launch(tempCameraUri!!)
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", tempFile)
+                tempCameraUriString = uri.toString()
+                cameraLauncher.launch(uri)
             } catch (e: Exception) {
                 Toast.makeText(context, "Camera error: ${e.message}", Toast.LENGTH_SHORT).show()
             }
@@ -356,8 +367,9 @@ fun ImageListSection(
                     val permissionCheckResult = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA)
                     if (permissionCheckResult == PackageManager.PERMISSION_GRANTED) {
                         val tempFile = File(context.cacheDir, "camera_${System.currentTimeMillis()}.jpg")
-                        tempCameraUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", tempFile)
-                        cameraLauncher.launch(tempCameraUri!!)
+                        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", tempFile)
+                        tempCameraUriString = uri.toString()
+                        cameraLauncher.launch(uri)
                     } else {
                         cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                     }
