@@ -2,6 +2,7 @@ package com.mbwbill.app.ui
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraControl
@@ -77,7 +78,7 @@ fun ScannerScreen(
 
     var cameraControl by remember { mutableStateOf<CameraControl?>(null) }
     var maxZoom by remember { mutableFloatStateOf(1f) }
-    var zoomRatio by remember { mutableFloatStateOf(1f) }
+    var zoomRatio by remember { mutableFloatStateOf(1.2f) } // Auto start at 1.2x
 
     // Preview dialog state
     var detectedBarcodes by remember { mutableStateOf<List<Barcode>>(emptyList()) }
@@ -89,8 +90,8 @@ fun ScannerScreen(
                 Barcode.FORMAT_CODE_128,
                 Barcode.FORMAT_CODE_39,
                 Barcode.FORMAT_EAN_13,
-                Barcode.FORMAT_QR_CODE,
-                Barcode.FORMAT_DATA_MATRIX
+                Barcode.FORMAT_QR_CODE
+                // DATA_MATRIX hata diya hai galat reads rokne ke liye
             )
             .build()
         BarcodeScanning.getClient(options)
@@ -119,10 +120,16 @@ fun ScannerScreen(
                     val preview = Preview.Builder().build().also {
                         it.setSurfaceProvider(previewView.surfaceProvider)
                     }
+                    
+                    // 👇 720p Resolution set kiya (1D barcodes ke liye best)
                     val imageAnalysis = ImageAnalysis.Builder()
+                        .setTargetResolution(Size(1280, 720))
                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                         .build()
                     imageAnalysisRef = imageAnalysis
+
+                    // 👇 3-Frame Verification Logic
+                    val barcodeCounts = mutableMapOf<String, Int>()
 
                     imageAnalysis.setAnalyzer(cameraExecutor) { imageProxy ->
                         val mediaImage = imageProxy.image
@@ -131,10 +138,29 @@ fun ScannerScreen(
                             barcodeScanner.process(image)
                                 .addOnSuccessListener { barcodes ->
                                     if (isScanning && !showPreview) {
-                                        val valid = barcodes.filter { !it.rawValue.isNullOrBlank() }
-                                        if (valid.isNotEmpty()) {
+                                        // Sirf valid aur thode bade (length > 3) barcodes lo
+                                        val currentValues = barcodes
+                                            .filter { !it.rawValue.isNullOrBlank() && it.rawValue!!.trim().length > 3 }
+                                        
+                                        val currentRawValues = currentValues.mapNotNull { it.rawValue?.trim() }
+
+                                        // Har dikhne wale barcode ka count badhao
+                                        currentRawValues.forEach { value ->
+                                            barcodeCounts[value] = (barcodeCounts[value] ?: 0) + 1
+                                        }
+
+                                        // Jo barcode is frame me nahi dikha, uska count reset karo
+                                        barcodeCounts.keys.retainAll(currentRawValues.toSet())
+
+                                        // Check karo koi barcode 3 baar lagatar dikha hai kya?
+                                        val confirmedBarcode = currentValues.firstOrNull { barcode ->
+                                            val valStr = barcode.rawValue?.trim() ?: ""
+                                            (barcodeCounts[valStr] ?: 0) >= 3
+                                        }
+
+                                        if (confirmedBarcode != null) {
                                             isScanning = false
-                                            detectedBarcodes = valid
+                                            detectedBarcodes = currentValues
                                             showPreview = true
                                         }
                                     }
@@ -155,7 +181,11 @@ fun ScannerScreen(
                         )
                         cameraControl = camera.cameraControl
                         maxZoom = camera.cameraInfo.zoomState.value?.maxZoomRatio ?: 1f
+                        
+                        // 1.2x Auto Zoom lagao shuru me hi
+                        cameraControl?.setZoomRatio(1.2f)
 
+                        // Auto Focus trigger
                         val action = FocusMeteringAction.Builder(
                             previewView.meteringPointFactory.createPoint(previewView.width / 2f, previewView.height / 2f),
                             FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE
@@ -228,7 +258,7 @@ fun ScannerScreen(
         }
     }
 
-    // ===== UPDATED PREVIEW DIALOG =====
+    // ===== PREVIEW DIALOG (Confirm karne ke liye) =====
     if (showPreview) {
         AlertDialog(
             onDismissRequest = {
@@ -238,8 +268,8 @@ fun ScannerScreen(
             },
             title = {
                 Text(
-                    if (detectedBarcodes.size > 1) "Sahi Barcode Chuno"
-                    else "Barcode Mila"
+                    if (detectedBarcodes.size > 1) "Multiple Barcodes Miley"
+                    else "Barcode Confirm Karein"
                 )
             },
             text = {
@@ -294,7 +324,7 @@ fun ScannerScreen(
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50))
                     ) { 
-                        Text("Use This (Select)", color = Color.White) 
+                        Text("Use This", color = Color.White) 
                     }
                 } else {
                     TextButton(onClick = {
@@ -328,6 +358,5 @@ private fun Barcode.formatName(): String = when (format) {
     Barcode.FORMAT_CODE_39 -> "CODE_39"
     Barcode.FORMAT_EAN_13 -> "EAN_13"
     Barcode.FORMAT_QR_CODE -> "QR_CODE"
-    Barcode.FORMAT_DATA_MATRIX -> "DATA_MATRIX"
     else -> "OTHER (${format})"
 }
