@@ -32,7 +32,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 if (c.id == 0L) repo.insert(c) else repo.update(c)
-                backupData() // Data save hote hi folder me backup karo
+                backupData() 
                 onDone()
             } catch (e: Exception) {
                 e.printStackTrace()
@@ -43,11 +43,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun delete(id: Long) {
         viewModelScope.launch { 
             repo.deleteById(id) 
-            backupData() // Delete hote hi folder me update karo
+            backupData()
         }
     }
 
-    // Folder me JSON backup save karta hai
     fun backupData() {
         viewModelScope.launch {
             val allCustomers = repo.getAll().first()
@@ -55,17 +54,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // Folder select karte hi purana data Room DB me restore karta hai
-    fun importDataFromFolder(onComplete: () -> Unit) {
+    // 👇 Naya Function: Folder se JSON read karke Room DB me load karega
+    fun syncFromFolder(onComplete: () -> Unit = {}) {
         viewModelScope.launch {
             val backup = StorageManager.loadBackupJson(getApplication())
-            if (backup != null) {
+            if (!backup.isNullOrEmpty()) {
                 for (c in backup) {
-                    // Agar customer pehle se hai to replace karega, nahi to naya add karega
-                    repo.insert(c)
+                    repo.insert(c) // REPLACE strategy use ho rahi hai
                 }
             }
             onComplete()
         }
+    }
+
+    fun importDataFromFolder(onComplete: () -> Unit) {
+        syncFromFolder(onComplete)
     }
 }
