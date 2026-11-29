@@ -38,12 +38,13 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
-import com.google.mlkit.vision.barcode.ZoomSuggestionOptions // 👈 Auto Zoom Import
+import com.google.mlkit.vision.barcode.ZoomSuggestionOptions
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
+@OptIn(ExperimentalMaterial3Api::class) // 👈 Material3 APIs ke liye opt-in
 @Composable
 fun ScannerScreen(
     onBack: () -> Unit,
@@ -77,7 +78,7 @@ fun ScannerScreen(
     var isScanning by remember { mutableStateOf(true) }
     var imageAnalysisRef by remember { mutableStateOf<ImageAnalysis?>(null) }
 
-    // Ref variables for Auto-focus and Auto-zoom
+    // 👇 Yahan .value nahi lagana hai, directly access karna hai
     var previewViewRef by remember { mutableStateOf<PreviewView?>(null) }
     var cameraControlRef by remember { mutableStateOf<CameraControl?>(null) }
 
@@ -89,7 +90,7 @@ fun ScannerScreen(
     var detectedBarcodes by remember { mutableStateOf<List<Barcode>>(emptyList()) }
     var showPreview by remember { mutableStateOf(false) }
 
-    // 👇 1. AUTO-ZOOM SETUP
+    // Auto-Zoom Setup
     val barcodeScanner = remember {
         val options = BarcodeScannerOptions.Builder()
             .setBarcodeFormats(
@@ -98,11 +99,11 @@ fun ScannerScreen(
                 Barcode.FORMAT_EAN_13,
                 Barcode.FORMAT_QR_CODE
             )
-            .enableAllPotentialBarcodes() // Bounding box nikalne ke liye zaroori hai
+            .enableAllPotentialBarcodes()
             .setZoomSuggestionOptions(
                 ZoomSuggestionOptions.Builder { suggestedZoom ->
-                    // Jab ML Kit bole zoom karo, to CameraControl se zoom set karo
-                    cameraControlRef.value?.setZoomRatio(suggestedZoom)
+                    // 👇 Yahan se .value hata diya hai
+                    cameraControlRef?.setZoomRatio(suggestedZoom)
                     true
                 }.setMaxSupportedZoomRatio(5.0f).build()
             )
@@ -128,7 +129,8 @@ fun ScannerScreen(
                     scaleType = PreviewView.ScaleType.FILL_CENTER
                     implementationMode = PreviewView.ImplementationMode.COMPATIBLE
                 }
-                previewViewRef = previewView // Save reference
+                // 👇 Yahan se .value hata diya hai
+                previewViewRef = previewView
 
                 cameraProviderFuture.addListener({
                     val cameraProvider = cameraProviderFuture.get()
@@ -153,13 +155,12 @@ fun ScannerScreen(
                                         val valid = barcodes.filter { !it.rawValue.isNullOrBlank() && it.rawValue!!.trim().length > 3 }
 
                                         if (valid.isNotEmpty()) {
-                                            // 👇 2. AUTO-FOCUS SETUP (Bounding Box)
+                                            // Auto-Focus Logic
                                             val boundingBox = valid.first().boundingBox
                                             if (boundingBox != null && previewView.width > 0) {
                                                 val imageWidth = imageProxy.width.toFloat()
                                                 val imageHeight = imageProxy.height.toFloat()
                                                 
-                                                // Image coordinate to Preview coordinate mapping
                                                 val centerX = boundingBox.centerX().toFloat() / imageWidth
                                                 val centerY = boundingBox.centerY().toFloat() / imageHeight
                                                 
@@ -170,10 +171,10 @@ fun ScannerScreen(
                                                 val action = FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF)
                                                     .setAutoCancelDuration(2, TimeUnit.SECONDS)
                                                     .build()
-                                                cameraControlRef.value?.startFocusAndMetering(action)
+                                                // 👇 Yahan se .value hata diya hai
+                                                cameraControlRef?.startFocusAndMetering(action)
                                             }
 
-                                            // Dialog dikhane ka logic
                                             isScanning = false
                                             detectedBarcodes = valid
                                             showPreview = true
@@ -194,18 +195,18 @@ fun ScannerScreen(
                             preview,
                             imageAnalysis
                         )
-                        // Save control reference
-                        cameraControlRef.value = camera.cameraControl
+                        // 👇 Yahan se .value hata diya hai
+                        cameraControlRef = camera.cameraControl
                         maxZoom = camera.cameraInfo.zoomState.value?.maxZoomRatio ?: 1f
 
-                        // Manual Tap to Focus
                         previewView.setOnTouchListener { _, event ->
                             if (event.action == MotionEvent.ACTION_UP) {
                                 val point = previewView.meteringPointFactory.createPoint(event.x, event.y)
                                 val action = FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE)
                                     .setAutoCancelDuration(3, TimeUnit.SECONDS)
                                     .build()
-                                cameraControlRef.value?.startFocusAndMetering(action)
+                                // 👇 Yahan se .value hata diya hai
+                                cameraControlRef?.startFocusAndMetering(action)
                                 focusPoint = Offset(event.x, event.y)
                             }
                             true
@@ -262,7 +263,6 @@ fun ScannerScreen(
             style = MaterialTheme.typography.titleMedium
         )
 
-        // Zoom Slider (Ab auto-zoom bhi kaam karega)
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -276,7 +276,8 @@ fun ScannerScreen(
                 value = zoomRatio,
                 onValueChange = {
                     zoomRatio = it
-                    cameraControlRef.value?.setZoomRatio(it)
+                    // 👇 Yahan se .value hata diya hai
+                    cameraControlRef?.setZoomRatio(it)
                 },
                 valueRange = 1f..maxZoom,
                 colors = SliderDefaults.colors(
@@ -287,7 +288,6 @@ fun ScannerScreen(
         }
     }
 
-    // Preview Dialog (Same as before)
     if (showPreview) {
         AlertDialog(
             onDismissRequest = {
