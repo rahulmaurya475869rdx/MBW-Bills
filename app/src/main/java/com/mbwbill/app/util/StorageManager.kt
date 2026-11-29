@@ -40,10 +40,14 @@ object StorageManager {
         if (imgFolder == null || !imgFolder.isDirectory) {
             imgFolder = appFolder.createDirectory("Images")
         }
+        
+        // 👇 Gallery hide logic: .nomedia file banayenge
+        if (imgFolder != null && imgFolder.findFile(".nomedia") == null) {
+            imgFolder.createFile("application/octet-stream", ".nomedia")
+        }
         return imgFolder
     }
 
-    // Naya function: Data ko JSON me save karna
     fun saveBackupJson(context: Context, customers: List<Customer>) {
         val appFolder = getOrCreateAppFolder(context) ?: return
         var jsonFile = appFolder.findFile("customers_backup.json")
@@ -56,8 +60,7 @@ object StorageManager {
                 if (outputStream != null) {
                     outputStream.use { os ->
                         val writer = OutputStreamWriter(os)
-                        val json = Gson().toJson(customers)
-                        writer.write(json)
+                        writer.write(Gson().toJson(customers))
                         writer.flush()
                     }
                 }
@@ -67,7 +70,6 @@ object StorageManager {
         }
     }
 
-    // Naya function: JSON se data wapas padhna
     fun loadBackupJson(context: Context): List<Customer>? {
         val appFolder = getOrCreateAppFolder(context) ?: return null
         val jsonFile = appFolder.findFile("customers_backup.json") ?: return null
@@ -77,8 +79,7 @@ object StorageManager {
                 inputStream.use { isStream ->
                     val reader = InputStreamReader(isStream)
                     val type = object : TypeToken<List<Customer>>() {}.type
-                    val customers: List<Customer> = Gson().fromJson(reader, type)
-                    customers
+                    Gson().fromJson(reader, type)
                 }
             } else null
         } catch (e: Exception) {
