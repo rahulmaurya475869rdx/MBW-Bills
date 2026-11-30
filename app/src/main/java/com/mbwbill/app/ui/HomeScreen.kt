@@ -37,6 +37,7 @@ import com.mbwbill.app.data.WarrantyCard
 import com.mbwbill.app.sync.SyncWorker
 import com.mbwbill.app.util.StorageManager
 import com.mbwbill.app.viewmodel.MainViewModel
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -52,12 +53,15 @@ fun HomeScreen(
 ) {
     val context = LocalContext.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
     
     val query by viewModel.searchQuery.collectAsStateWithLifecycle()
     val customers by viewModel.customers.collectAsStateWithLifecycle()
     val warrantyCards by viewModel.warrantyCards.collectAsStateWithLifecycle()
     
     var syncing by remember { mutableStateOf(false) }
+    var restoring by remember { mutableStateOf(false) }
     var selectedWarranty by remember { mutableStateOf<WarrantyCard?>(null) }
 
     BackHandler(enabled = query.isNotBlank()) {
@@ -74,24 +78,41 @@ fun HomeScreen(
             )
             StorageManager.saveFolderUri(context, uri)
             Toast.makeText(context, "Folder Set! Data Restoring...", Toast.LENGTH_SHORT).show()
-            viewModel.syncFromFolder {
-                viewModel.backupData()
-            }
+            viewModel.syncFromFolder { viewModel.backupData() }
         }
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = { Text("MBW Bill", fontWeight = FontWeight.Bold) },
                 actions = {
+                    // 👇 Naya Cloud Restore Button
+                    IconButton(
+                        enabled = !restoring,
+                        onClick = {
+                            restoring = true
+                            scope.launch { snackbarHostState.showSnackbar("Restoring from Cloud...") }
+                            viewModel.restoreFromCloud { success, msg ->
+                                restoring = false
+                                scope.launch { snackbarHostState.showSnackbar(msg) }
+                            }
+                        }
+                    ) {
+                        if (restoring) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        else Icon(Icons.Default.CloudDownload, contentDescription = "Restore Cloud")
+                    }
+
                     IconButton(onClick = { folderPickerLauncher.launch(null) }) {
                         Icon(Icons.Default.Settings, contentDescription = "Storage")
                     }
+                    
                     IconButton(
                         enabled = !syncing,
                         onClick = {
                             syncing = true
+                            scope.launch { snackbarHostState.showSnackbar("Uploading to Cloud...") }
                             val req = OneTimeWorkRequestBuilder<SyncWorker>()
                                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                                 .build()
@@ -100,6 +121,7 @@ fun HomeScreen(
                                 if (info != null && info.state.isFinished) { 
                                     syncing = false
                                     viewModel.backupData() 
+                                    scope.launch { snackbarHostState.showSnackbar("Sync Completed!") }
                                 }
                             }
                         }
@@ -124,7 +146,6 @@ fun HomeScreen(
                     IconButton(onClick = onScan) {
                         Icon(Icons.Default.QrCodeScanner, contentDescription = "Scan Search")
                     }
-                    
                     Button(
                         onClick = onAdd,
                         modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
@@ -132,11 +153,9 @@ fun HomeScreen(
                     ) {
                         Text("Add New Detail", fontWeight = FontWeight.Bold)
                     }
-                    
                     IconButton(onClick = onOpenHistory) {
                         Icon(Icons.Default.History, contentDescription = "History")
                     }
-                    
                     IconButton(onClick = onOpenWarranty) {
                         Icon(Icons.Default.AddCard, contentDescription = "Warranty Scan")
                     }
@@ -171,7 +190,6 @@ fun HomeScreen(
             )
 
             if (query.isBlank()) {
-                // CATEGORY VIEW (Jab search khali ho)
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(16.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp)
@@ -192,7 +210,6 @@ fun HomeScreen(
                     )
                 }
             } else {
-                // SEARCH RESULTS VIEW
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
                     contentPadding = PaddingValues(12.dp),
@@ -220,8 +237,6 @@ fun HomeScreen(
                                     Icon(Icons.Default.Badge, contentDescription = null, modifier = Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
                                     Spacer(Modifier.height(4.dp))
                                     Text(wc.serialNo, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
-                                    
-                                    // 👇 Yahan Search Grid me Mfg Date add kiya hai
                                     if (wc.mfgDate.isNotBlank()) {
                                         Spacer(Modifier.height(2.dp))
                                         Text("Mfg: ${wc.mfgDate}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSecondaryContainer, fontWeight = FontWeight.Medium)
@@ -239,7 +254,7 @@ fun HomeScreen(
                             Card(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(110.dp) // 👈 Customer card ko bhi chhota kiya gaya hai
+                                    .height(110.dp)
                                     .clickable { onOpen(c.id) },
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                             ) {
@@ -260,7 +275,6 @@ fun HomeScreen(
         }
     }
 
-    // 👇 Popup Dialog me bhi Mfg Date update kiya
     if (selectedWarranty != null) {
         AlertDialog(
             onDismissRequest = { selectedWarranty = null },
@@ -269,13 +283,10 @@ fun HomeScreen(
             text = { 
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                     Text(selectedWarranty!!.serialNo, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                    
-                    // 👇 Ye part add kiya
                     if (selectedWarranty!!.mfgDate.isNotBlank()) {
                         Spacer(Modifier.height(4.dp))
                         Text("Mfg Date: ${selectedWarranty!!.mfgDate}", fontSize = 14.sp, fontWeight = FontWeight.Medium)
                     }
-                    
                     Spacer(Modifier.height(8.dp))
                     Text("Saved on: ${java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.getDefault()).format(java.util.Date(selectedWarranty!!.createdAt))}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
