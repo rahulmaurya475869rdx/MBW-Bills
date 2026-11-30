@@ -54,11 +54,13 @@ fun WarrantyListScreen(
             ) {
                 items(warrantyCards, key = { it.serialNo }) { wc ->
                     Card(
-                        // 👇 Size chhota kar diya (aspectRatio hata kar height di)
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(110.dp)
-                            .clickable { selectedWarranty = wc },
+                            .height(120.dp) // 👈 Compact height
+                            .clickable { 
+                                selectedWarranty = wc 
+                                showDeleteConfirm = false
+                            },
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
                     ) {
                         Box(modifier = Modifier.fillMaxSize()) {
@@ -69,9 +71,27 @@ fun WarrantyListScreen(
                             ) {
                                 Icon(Icons.Default.Badge, contentDescription = null, modifier = Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
                                 Spacer(Modifier.height(4.dp))
-                                Text(wc.serialNo, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
+                                Text(
+                                    wc.serialNo, 
+                                    fontWeight = FontWeight.Bold, 
+                                    textAlign = TextAlign.Center, 
+                                    maxLines = 2, 
+                                    overflow = TextOverflow.Ellipsis, 
+                                    fontSize = 13.sp
+                                )
+                                // 👇 Manufacturing Date Show
+                                if (wc.mfgDate.isNotBlank()) {
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        "Mfg: ${wc.mfgDate}", 
+                                        fontSize = 11.sp, 
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer, 
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
                             }
-                            // 👇 Delete Button (Top Right)
+                            
+                            // Delete Button
                             IconButton(
                                 onClick = { 
                                     selectedWarranty = wc
@@ -97,6 +117,10 @@ fun WarrantyListScreen(
             text = { 
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                     Text(selectedWarranty!!.serialNo, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                    if (selectedWarranty!!.mfgDate.isNotBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text("Mfg Date: ${selectedWarranty!!.mfgDate}", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    }
                     Spacer(Modifier.height(8.dp))
                     Text("Saved on: ${java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.getDefault()).format(java.util.Date(selectedWarranty!!.createdAt))}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
