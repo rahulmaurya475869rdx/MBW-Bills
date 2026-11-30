@@ -3,9 +3,7 @@ package com.mbwbill.app
 import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
@@ -28,13 +26,7 @@ import com.mbwbill.app.viewmodel.MainViewModel
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        
-        // 👇 Status Bar aur Navigation Bar ko dark mode ke hisaab se set karo
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-        )
-        
+        // 👇 enableEdgeToEdge() hata diya hai taaki system buttons screen cover na karein
         setContent { AppRoot() }
     }
 }
@@ -53,17 +45,16 @@ fun AppRoot() {
         }
     }
 
-    // 👇 Yahan hum custom Dark Theme define kar rahe hain
     val darkColors = darkColorScheme(
-        primary = Color(0xFFD0BCFF), // Light Purple (Buttons/Text ke liye)
+        primary = Color(0xFFD0BCFF),
         onPrimary = Color(0xFF381E72),
-        primaryContainer = Color(0xFF4F378B), // Cards ke liye
+        primaryContainer = Color(0xFF4F378B),
         onPrimaryContainer = Color(0xFFEADDFF),
-        secondaryContainer = Color(0xFF49454F), // Warranty Cards ke liye
+        secondaryContainer = Color(0xFF49454F),
         onSecondaryContainer = Color(0xFFE6E1E5),
-        background = Color(0xFF141218), // App ka pura background dark
-        surface = Color(0xFF1D1B20), // Dialogs/Cards ka background
-        onSurface = Color(0xFFE6E1E5) // Normal Text (White)
+        background = Color(0xFF141218),
+        surface = Color(0xFF1D1B20),
+        onSurface = Color(0xFFE6E1E5)
     )
 
     MaterialTheme(colorScheme = darkColors) {
