@@ -2,24 +2,36 @@ package com.mbwbill.app.ui
 
 import android.content.Intent
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.work.*
+import com.mbwbill.app.data.WarrantyCard
 import com.mbwbill.app.sync.SyncWorker
 import com.mbwbill.app.util.StorageManager
 import com.mbwbill.app.viewmodel.MainViewModel
@@ -31,15 +43,26 @@ fun HomeScreen(
     onAdd: () -> Unit,
     onOpen: (Long) -> Unit,
     onScan: () -> Unit,
-    onOpenHistory: () -> Unit, // Naya
-    onOpenWarranty: () -> Unit // Naya
+    onOpenHistory: () -> Unit,
+    onOpenWarranty: () -> Unit
 ) {
     val context = LocalContext.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    
     val query by viewModel.searchQuery.collectAsStateWithLifecycle()
     val customers by viewModel.customers.collectAsStateWithLifecycle()
     val warrantyCards by viewModel.warrantyCards.collectAsStateWithLifecycle()
     
     var syncing by remember { mutableStateOf(false) }
+    
+    // Warranty Detail Popup
+    var selectedWarranty by remember { mutableStateOf<WarrantyCard?>(null) }
+
+    // 👇 BACK BUTTON CLEAR LOGIC
+    BackHandler(enabled = query.isNotBlank()) {
+        viewModel.setQuery("")
+        keyboardController?.hide()
+    }
 
     val folderPickerLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
@@ -73,7 +96,10 @@ fun HomeScreen(
                                 .build()
                             WorkManager.getInstance(context).enqueue(req)
                             WorkManager.getInstance(context).getWorkInfoByIdLiveData(req.id).observeForever { info ->
-                                if (info != null && info.state.isFinished) { syncing = false; viewModel.backupData() }
+                                if (info != null && info.state.isFinished) { 
+                                    syncing = false
+                                    viewModel.backupData() 
+                                }
                             }
                         }
                     ) {
@@ -86,11 +112,9 @@ fun HomeScreen(
         bottomBar = {
             BottomAppBar(
                 actions = {
-                    // 1. Search/Scan Button
                     IconButton(onClick = onScan) {
                         Icon(Icons.Default.QrCodeScanner, contentDescription = "Scan Search", tint = MaterialTheme.colorScheme.primary)
                     }
-                    // 2. Add New Detail Button
                     Button(
                         onClick = onAdd,
                         modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
@@ -98,11 +122,9 @@ fun HomeScreen(
                     ) {
                         Text("Add New Detail", color = MaterialTheme.colorScheme.onPrimary)
                     }
-                    // 3. History Button
                     IconButton(onClick = onOpenHistory) {
                         Icon(Icons.Default.History, contentDescription = "History")
                     }
-                    // 4. Warranty Cards Button
                     IconButton(onClick = onOpenWarranty) {
                         Icon(Icons.Default.AddCard, contentDescription = "Warranty Scan")
                     }
@@ -111,21 +133,32 @@ fun HomeScreen(
         }
     ) { padding ->
         Column(modifier = Modifier.padding(padding).fillMaxSize()) {
+            
+            // 👇 SEARCH BAR WITH ONSEARCH ACTION
             OutlinedTextField(
                 value = query,
-                onValueChange = { 
-                    viewModel.setQuery(it)
-                    if (it.length > 3) viewModel.addToHistory(it) // Search history save karo
-                },
+                onValueChange = { viewModel.setQuery(it) },
                 modifier = Modifier.fillMaxWidth().padding(12.dp),
                 placeholder = { Text("Naam, mobile ya serial no search karo") },
                 leadingIcon = { Icon(Icons.Default.Search, null) },
                 trailingIcon = {
-                    IconButton(onClick = onScan) {
-                        Icon(Icons.Default.QrCodeScanner, contentDescription = "Scan Search")
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { viewModel.setQuery("") }) {
+                            Icon(Icons.Default.Clear, contentDescription = "Clear")
+                        }
+                    } else {
+                        IconButton(onClick = onScan) {
+                            Icon(Icons.Default.QrCodeScanner, contentDescription = "Scan Search")
+                        }
                     }
                 },
-                singleLine = true
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = {
+                    // 👇 Jab keyboard se Search dabaye tabhi history me save karo
+                    viewModel.addToHistory(query)
+                    keyboardController?.hide()
+                })
             )
 
             if (customers.isEmpty() && warrantyCards.isEmpty()) {
@@ -133,46 +166,86 @@ fun HomeScreen(
                     Text("Koi data nahi hai.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             } else {
-                LazyColumn(
-                    contentPadding = PaddingValues(bottom = 16.dp),
+                // 👇 GRID (SQUARE BOXES) LAYOUT
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    contentPadding = PaddingValues(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    // 👇 Warranty Cards Search Results
+                    // ===== WARRANTY CARDS SECTION =====
                     if (warrantyCards.isNotEmpty()) {
-                        item { Text("Warranty Cards Found:", modifier = Modifier.padding(12.dp), fontWeight = FontWeight.Bold) }
-                        items(warrantyCards) { wc ->
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Text("Warranty Cards", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(vertical = 4.dp))
+                        }
+                        items(warrantyCards, key = { it.serialNo }) { wc ->
                             Card(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                                modifier = Modifier
+                                    .aspectRatio(1f) // Square box
+                                    .clickable { selectedWarranty = wc },
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
                             ) {
-                                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.Badge, contentDescription = null)
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(wc.serialNo, fontWeight = FontWeight.Bold)
+                                Column(
+                                    modifier = Modifier.fillMaxSize().padding(12.dp),
+                                    verticalArrangement = Arrangement.Center,
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Icon(Icons.Default.Badge, contentDescription = null, modifier = Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(
+                                        text = wc.serialNo,
+                                        fontWeight = FontWeight.Bold,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             }
                         }
                     }
 
-                    // 👇 Main Customers List
+                    // ===== CUSTOMERS SECTION =====
                     if (customers.isNotEmpty()) {
-                        item { Text("Customers:", modifier = Modifier.padding(12.dp), fontWeight = FontWeight.Bold) }
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Text("Customers", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(vertical = 4.dp))
+                        }
                         items(customers, key = { it.id }) { c ->
                             Card(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 4.dp)
-                                    .clickable { onOpen(c.id) }
+                                    .aspectRatio(1f) // Square box
+                                    .clickable { onOpen(c.id) },
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                             ) {
-                                Column(Modifier.padding(12.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(c.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, modifier = Modifier.weight(1f))
-                                        if (!c.synced) Text("●", color = MaterialTheme.colorScheme.error, fontSize = 10.sp)
-                                        else Text("✓", color = MaterialTheme.colorScheme.primary, fontSize = 14.sp)
-                                    }
-                                    Text("📱 ${c.mobile}", fontSize = 14.sp)
-                                    Text("🔢 ${c.serialNo}", fontSize = 14.sp)
-                                    if (c.dateOfSale.isNotBlank()) Text("📅 ${c.dateOfSale}", fontSize = 13.sp)
+                                Column(
+                                    modifier = Modifier.fillMaxSize().padding(12.dp),
+                                    verticalArrangement = Arrangement.Center,
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = c.name,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 16.sp,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = "📱 ${c.mobile}",
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Spacer(Modifier.height(8.dp))
+                                    // Sync Status dot
+                                    Box(
+                                        modifier = Modifier
+                                            .size(10.dp)
+                                            .background(
+                                                color = if (c.synced) Color(0xFF4CAF50) else MaterialTheme.colorScheme.error,
+                                                shape = RoundedCornerShape(50)
+                                            )
+                                    )
                                 }
                             }
                         }
@@ -180,5 +253,35 @@ fun HomeScreen(
                 }
             }
         }
+    }
+
+    // 👇 WARRANTY DETAIL POPUP DIALOG
+    if (selectedWarranty != null) {
+        AlertDialog(
+            onDismissRequest = { selectedWarranty = null },
+            icon = { Icon(Icons.Default.Badge, contentDescription = null, modifier = Modifier.size(48.dp)) },
+            title = { Text("Warranty Serial No.") },
+            text = { 
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = selectedWarranty!!.serialNo,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "Saved on: ${java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.getDefault()).format(java.util.Date(selectedWarranty!!.createdAt))}",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = { selectedWarranty = null }) {
+                    Text("Close")
+                }
+            }
+        )
     }
 }
