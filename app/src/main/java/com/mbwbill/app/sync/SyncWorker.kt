@@ -6,22 +6,26 @@ import androidx.work.WorkerParameters
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.gson.Gson
 import com.mbwbill.app.data.AppDatabase
+import com.mbwbill.app.data.Customer
+import com.mbwbill.app.data.WarrantyCard
 import com.mbwbill.app.util.CloudinaryUploader
 import kotlinx.coroutines.tasks.await
 
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         return try {
-            val dao = AppDatabase.get(applicationContext).customerDao()
-            val unsynced = dao.getUnsynced()
-            val db = FirebaseFirestore.getInstance()
-            
-            for (c in unsynced) {
+            val db = AppDatabase.get(applicationContext)
+            val customerDao = db.customerDao()
+            val warrantyDao = db.warrantyDao()
+            val firestore = FirebaseFirestore.getInstance()
+
+            // 1. Sync Customers
+            val unsyncedCustomers = customerDao.getUnsynced()
+            for (c in unsyncedCustomers) {
                 val billUrls = uploadImages(c.billImages)
                 val warrantyUrls = uploadImages(c.warrantyImages)
-                
-                // Firestore document ID me createdAt use kiya taaki reinstall pe overwrite na ho
                 val data = hashMapOf(
+                    "id" to c.id,
                     "name" to c.name,
                     "address" to c.address,
                     "mobile" to c.mobile,
@@ -32,10 +36,23 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                     "warrantyImages" to warrantyUrls,
                     "createdAt" to c.createdAt
                 )
-                
-                db.collection("customers").document(c.createdAt.toString()).set(data).await()
-                dao.markSynced(c.id)
+                // Firestore me document ID = createdAt
+                firestore.collection("customers").document(c.createdAt.toString()).set(data).await()
+                customerDao.markSynced(c.id)
             }
+
+            // 2. Sync Warranty Cards (Jo abhi tak upload nahi hue)
+            val unsyncedWarranty = warrantyDao.getUnsynced()
+            for (w in unsyncedWarranty) {
+                val data = hashMapOf(
+                    "serialNo" to w.serialNo,
+                    "mfgDate" to w.mfgDate,
+                    "createdAt" to w.createdAt
+                )
+                firestore.collection("warranty_cards").document(w.serialNo).set(data).await()
+                warrantyDao.markSynced(w.serialNo)
+            }
+
             Result.success()
         } catch (e: Exception) {
             e.printStackTrace()
