@@ -1,5 +1,6 @@
 package com.mbwbill.app.ui
 
+import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
@@ -23,37 +24,31 @@ import com.google.firebase.auth.FirebaseAuth
 @Composable
 fun LoginScreen(onLoginSuccess: () -> Unit) {
     val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("login_prefs", Context.MODE_PRIVATE) }
     
-    // 👇 SharedPreferences se purani values load karo (Auto-fill ke liye)
-    val prefs = remember { context.getSharedPreferences("login_prefs", android.content.Context.MODE_PRIVATE) }
-    var userId by remember { mutableStateOf(prefs.getString("user_id", "20216") ?: "20216") }
-    var password by remember { mutableStateOf(prefs.getString("user_pass", "maurya@20216") ?: "maurya@20216") }
+    // 👇 Pehli baar khali rahega, agar sahi login hua to agli baar autofill hoga
+    var userId by remember { mutableStateOf(prefs.getString("user_id", "") ?: "") }
+    var password by remember { mutableStateOf(prefs.getString("user_pass", "") ?: "") }
     var isLoading by remember { mutableStateOf(false) }
 
+    // 👇 Asli ID aur Password (Jo sirf aap jaante ho)
     val correctUserId = "20216"
     val correctPassword = "maurya@20216"
 
     Scaffold { padding ->
         Column(
-            modifier = Modifier
-                .padding(padding)
-                .padding(24.dp)
-                .fillMaxSize(),
+            modifier = Modifier.padding(padding).padding(24.dp).fillMaxSize(),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(
-                text = "MBW Bill Login",
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
-            )
+            Text("MBW Bill Login", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.height(32.dp))
 
             OutlinedTextField(
                 value = userId,
                 onValueChange = { userId = it },
                 label = { Text("User ID") },
+                placeholder = { Text("Enter User ID") }, // Hint for new user
                 leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
@@ -64,6 +59,7 @@ fun LoginScreen(onLoginSuccess: () -> Unit) {
                 value = password,
                 onValueChange = { password = it },
                 label = { Text("Password") },
+                placeholder = { Text("Enter Password") }, // Hint for new user
                 leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
@@ -77,22 +73,19 @@ fun LoginScreen(onLoginSuccess: () -> Unit) {
                     if (userId == correctUserId && password == correctPassword) {
                         isLoading = true
                         
-                        // 👇 Firebase Anonymous Login (Production mode ke rules pass karne ke liye)
+                        // 👇 Login sahi hote hi ID-Password save karo
+                        prefs.edit().putString("user_id", userId).putString("user_pass", password).apply()
+                        
+                        // Firebase Auth (Background me)
                         FirebaseAuth.getInstance().signInAnonymously()
                             .addOnCompleteListener { task ->
+                                isLoading = false
                                 if (task.isSuccessful) {
-                                    // Login info save karo (Auto-fill ke liye)
-                                    prefs.edit()
-                                        .putString("user_id", userId)
-                                        .putString("user_pass", password)
-                                        .apply()
-                                    
                                     Toast.makeText(context, "Login Successful!", Toast.LENGTH_SHORT).show()
-                                    onLoginSuccess()
                                 } else {
-                                    isLoading = false
-                                    Toast.makeText(context, "Firebase Auth Failed: ${task.exception?.message}", Toast.LENGTH_LONG).show()
+                                    Toast.makeText(context, "Offline Mode: Cloud sync will resume later.", Toast.LENGTH_LONG).show()
                                 }
+                                onLoginSuccess()
                             }
                     } else {
                         Toast.makeText(context, "Galat User ID ya Password!", Toast.LENGTH_SHORT).show()
