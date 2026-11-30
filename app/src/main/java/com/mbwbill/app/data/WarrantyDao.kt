@@ -20,7 +20,13 @@ interface WarrantyDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(card: WarrantyCard)
 
-    // 👇 Naya Delete function
     @Query("DELETE FROM warranty_cards WHERE serialNo = :serial")
     suspend fun deleteBySerial(serial: String)
+
+    // 👇 Cloud Sync ke liye naye functions
+    @Query("SELECT * FROM warranty_cards WHERE synced = 0")
+    suspend fun getUnsynced(): List<WarrantyCard>
+
+    @Query("UPDATE warranty_cards SET synced = 1 WHERE serialNo = :serial")
+    suspend fun markSynced(serial: String)
 }
