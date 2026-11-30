@@ -88,13 +88,15 @@ fun DetailScreen(
                 AlertDialog(
                     onDismissRequest = { confirmDelete = false },
                     title = { Text("Delete?") },
-                    text = { Text("Ye customer ka data delete ho jayega.") },
+                    text = { Text("Ye customer ka data app aur cloud dono se delete ho jayega.") },
                     confirmButton = {
                         TextButton(onClick = {
-                            viewModel.delete(customerId)
-                            confirmDelete = false
-                            onBack()
-                        }) { Text("Delete") }
+                            // 👇 Yahan naya delete logic use kiya hai
+                            viewModel.deleteCustomer(customerId) {
+                                confirmDelete = false
+                                onBack()
+                            }
+                        }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
                     },
                     dismissButton = {
                         TextButton(onClick = { confirmDelete = false }) { Text("Cancel") }
@@ -106,6 +108,7 @@ fun DetailScreen(
         }
     }
 
+    // Image Viewer with Zoom
     if (fullScreenImage != null) {
         var scale by remember { mutableStateOf(1f) }
         var offset by remember { mutableStateOf(Offset.Zero) }
