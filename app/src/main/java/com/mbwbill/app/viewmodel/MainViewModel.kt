@@ -3,12 +3,14 @@ package com.mbwbill.app.viewmodel
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.google.firebase.firestore.FirebaseFirestore
 import com.mbwbill.app.data.*
 import com.mbwbill.app.util.StorageManager
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -63,7 +65,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return repo.getBySerial(serial)
     }
 
-    // 👇 Yahan mfgDate add kiya gaya hai
     suspend fun saveWarrantySerial(serial: String, mfgDate: String): Boolean {
         return try {
             if (warrantyDao.getBySerial(serial) != null) return false
@@ -77,6 +78,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             warrantyDao.deleteBySerial(serialNo)
             backupData()
+            // 👇 Cloud se bhi delete karo
+            try {
+                FirebaseFirestore.getInstance().collection("warranty_cards").document(serialNo).delete().await()
+            } catch (e: Exception) { /* Ignore if offline */ }
         }
     }
 
@@ -94,10 +99,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun getById(id: Long) = repo.getById(id)
 
-    fun delete(id: Long) {
+    // 👇 Updated Delete Logic (Cloud se bhi delete karega)
+    fun deleteCustomer(id: Long, onDone: () -> Unit) {
         viewModelScope.launch { 
+            val c = repo.getById(id)
             repo.deleteById(id) 
             backupData()
+            if (c != null) {
+                try {
+                    FirebaseFirestore.getInstance().collection("customers").document(c.createdAt.toString()).delete().await()
+                } catch (e: Exception) { /* Ignore if offline */ }
+            }
+            onDone()
         }
     }
 
@@ -117,6 +130,41 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 for (w in backup.warrantyCards) { warrantyDao.insert(w) }
             }
             onComplete()
+        }
+    }
+
+    // 👇 RESTORE FROM CLOUD FUNCTION
+    fun restoreFromCloud(onResult: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val firestore = FirebaseFirestore.getInstance()
+                
+                // Fetch Customers
+                val customerSnap = firestore.collection("customers").get().await()
+                val cloudCustomers = customerSnap.documents.mapNotNull { doc ->
+                    try {
+                        val c = doc.toObject(Customer::class.java)
+                        c?.copy(synced = true) // Restore karte waqt synced=true kar do
+                    } catch (e: Exception) { null }
+                }
+                for (c in cloudCustomers) { repo.insert(c) }
+
+                // Fetch Warranty Cards
+                val warrantySnap = firestore.collection("warranty_cards").get().await()
+                val cloudWarranty = warrantySnap.documents.mapNotNull { doc ->
+                    try {
+                        val w = doc.toObject(WarrantyCard::class.java)
+                        w?.copy(synced = true)
+                    } catch (e: Exception) { null }
+                }
+                for (w in cloudWarranty) { warrantyDao.insert(w) }
+                
+                backupData()
+                onResult(true, "Cloud Data Restored Successfully!")
+            } catch (e: Exception) {
+                e.printStackTrace()
+                onResult(false, "Restore Failed: ${e.message}")
+            }
         }
     }
 }
