@@ -1,17 +1,12 @@
 package com.mbwbill.app
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.platform.LocalContext
@@ -35,13 +30,22 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun AppRoot() {
     val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("login_prefs", Context.MODE_PRIVATE) }
+    
+    // 👇 Check karo ki user logged in hai ya nahi (Agar pref me data hai to logged in hai)
+    var isLoggedIn by remember { mutableStateOf(prefs.contains("user_id")) }
     var hasFolder by remember { mutableStateOf(StorageManager.getFolderUri(context) != null) }
 
     MaterialTheme {
         Surface(modifier = Modifier.fillMaxSize()) {
-            if (!hasFolder) {
+            if (!isLoggedIn) {
+                // Step 1: Login
+                LoginScreen(onLoginSuccess = { isLoggedIn = true })
+            } else if (!hasFolder) {
+                // Step 2: Folder Setup
                 SetupScreen(onFolderSelected = { hasFolder = true })
             } else {
+                // Step 3: Main App
                 MainAppNavigation()
             }
         }
@@ -57,7 +61,6 @@ fun MainAppNavigation() {
         vm.syncFromFolder()
     }
 
-    // 👇 Double back click par app white hone se bachane ka Safe Function
     val safePopBack: () -> Unit = {
         if (nav.previousBackStackEntry != null) {
             nav.popBackStack()
@@ -65,11 +68,9 @@ fun MainAppNavigation() {
     }
 
     NavHost(navController = nav, startDestination = "home") {
+        // ... (Tumhara baaki ka pura NavHost code waisa hi rahega jo pehle tha)
         composable("home") { entry ->
-            val scannedResult by entry.savedStateHandle
-                .getStateFlow("scanned_result", "")
-                .collectAsState()
-
+            val scannedResult by entry.savedStateHandle.getStateFlow("scanned_result", "").collectAsState()
             LaunchedEffect(scannedResult) {
                 if (scannedResult.isNotBlank()) {
                     vm.setQuery(scannedResult)
@@ -77,7 +78,6 @@ fun MainAppNavigation() {
                     entry.savedStateHandle.remove<String>("scanned_result")
                 }
             }
-
             HomeScreen(
                 viewModel = vm,
                 onAdd = { nav.navigate("edit/0") },
@@ -89,19 +89,15 @@ fun MainAppNavigation() {
                 onOpenWarrantyList = { nav.navigate("warranties") }
             )
         }
-
-        composable(
-            "edit/{id}",
-            arguments = listOf(navArgument("id") { type = NavType.LongType })
-        ) { entry ->
+        
+        composable("edit/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
             val id = entry.arguments?.getLong("id") ?: 0L
             val scannedIndex by entry.savedStateHandle.getStateFlow("scanned_index", -1).collectAsState()
             val scannedValue by entry.savedStateHandle.getStateFlow("scanned_value", "").collectAsState()
-
             AddEditScreen(
                 customerId = id,
                 viewModel = vm,
-                onBack = safePopBack, // 👈 Safe function use kiya
+                onBack = safePopBack,
                 onScanSerial = { index ->
                     entry.savedStateHandle["pending_scan_index"] = index
                     nav.navigate("scanner")
@@ -115,25 +111,21 @@ fun MainAppNavigation() {
             )
         }
 
-        composable(
-            "detail/{id}",
-            arguments = listOf(navArgument("id") { type = NavType.LongType })
-        ) { entry ->
+        composable("detail/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
             val id = entry.arguments?.getLong("id") ?: 0L
             DetailScreen(
                 customerId = id,
                 viewModel = vm,
-                onBack = safePopBack, // 👈 Safe function use kiya
+                onBack = safePopBack,
                 onEdit = { nav.navigate("edit/$id") }
             )
         }
 
         composable("scanner") {
             ScannerScreen(
-                onBack = safePopBack, // 👈 Safe function use kiya
+                onBack = safePopBack,
                 onScanned = { result ->
                     val previousEntry = nav.previousBackStackEntry
-                    
                     if (previousEntry?.savedStateHandle?.contains("pending_scan_index") == true) {
                         val pendingIndex = previousEntry.savedStateHandle.get<Int>("pending_scan_index") ?: 0
                         previousEntry.savedStateHandle["scanned_index"] = pendingIndex
@@ -142,42 +134,28 @@ fun MainAppNavigation() {
                     } else {
                         previousEntry?.savedStateHandle?.set("scanned_result", result)
                     }
-                    safePopBack() // 👈 Safe function use kiya
-                }
-            )
-        }
-
-        composable("history") {
-            HistoryScreen(
-                viewModel = vm,
-                onBack = safePopBack, // 👈 Safe function use kiya
-                onSearchItemClick = { query ->
-                    vm.setQuery(query)
                     safePopBack()
                 }
             )
         }
 
+        composable("history") {
+            HistoryScreen(viewModel = vm, onBack = safePopBack, onSearchItemClick = { query ->
+                vm.setQuery(query)
+                safePopBack()
+            })
+        }
+
         composable("warranty") {
-            WarrantyScreen(
-                viewModel = vm,
-                onBack = safePopBack // 👈 Safe function use kiya
-            )
+            WarrantyScreen(viewModel = vm, onBack = safePopBack)
         }
 
         composable("customers") {
-            CustomerListScreen(
-                viewModel = vm,
-                onBack = safePopBack, // 👈 Safe function use kiya
-                onOpen = { id -> nav.navigate("detail/$id") }
-            )
+            CustomerListScreen(viewModel = vm, onBack = safePopBack, onOpen = { id -> nav.navigate("detail/$id") })
         }
 
         composable("warranties") {
-            WarrantyListScreen(
-                viewModel = vm,
-                onBack = safePopBack // 👈 Safe function use kiya
-            )
+            WarrantyListScreen(viewModel = vm, onBack = safePopBack)
         }
     }
 }
