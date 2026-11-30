@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -29,6 +30,7 @@ fun WarrantyListScreen(
 ) {
     val warrantyCards by viewModel.warrantyCards.collectAsStateWithLifecycle()
     var selectedWarranty by remember { mutableStateOf<WarrantyCard?>(null) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -52,17 +54,33 @@ fun WarrantyListScreen(
             ) {
                 items(warrantyCards, key = { it.serialNo }) { wc ->
                     Card(
-                        modifier = Modifier.aspectRatio(1f).clickable { selectedWarranty = wc },
+                        // 👇 Size chhota kar diya (aspectRatio hata kar height di)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(110.dp)
+                            .clickable { selectedWarranty = wc },
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
                     ) {
-                        Column(
-                            modifier = Modifier.fillMaxSize().padding(12.dp),
-                            verticalArrangement = Arrangement.Center,
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Icon(Icons.Default.Badge, contentDescription = null, modifier = Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
-                            Spacer(Modifier.height(8.dp))
-                            Text(wc.serialNo, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            Column(
+                                modifier = Modifier.fillMaxSize().padding(12.dp),
+                                verticalArrangement = Arrangement.Center,
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Icon(Icons.Default.Badge, contentDescription = null, modifier = Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                                Spacer(Modifier.height(4.dp))
+                                Text(wc.serialNo, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
+                            }
+                            // 👇 Delete Button (Top Right)
+                            IconButton(
+                                onClick = { 
+                                    selectedWarranty = wc
+                                    showDeleteConfirm = true 
+                                },
+                                modifier = Modifier.align(Alignment.TopEnd).size(28.dp)
+                            ) {
+                                Icon(Icons.Default.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
+                            }
                         }
                     }
                 }
@@ -70,7 +88,8 @@ fun WarrantyListScreen(
         }
     }
 
-    if (selectedWarranty != null) {
+    // Info Popup
+    if (selectedWarranty != null && !showDeleteConfirm) {
         AlertDialog(
             onDismissRequest = { selectedWarranty = null },
             icon = { Icon(Icons.Default.Badge, contentDescription = null, modifier = Modifier.size(48.dp)) },
@@ -83,6 +102,28 @@ fun WarrantyListScreen(
                 }
             },
             confirmButton = { Button(onClick = { selectedWarranty = null }) { Text("Close") } }
+        )
+    }
+
+    // Delete Confirm Popup
+    if (showDeleteConfirm && selectedWarranty != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text("Delete Warranty?") },
+            text = { Text("Kya aap sach me is serial number ko delete karna chahte hain?") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.deleteWarranty(selectedWarranty!!.serialNo)
+                        showDeleteConfirm = false
+                        selectedWarranty = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) { Text("Cancel") }
+            }
         )
     }
 }
