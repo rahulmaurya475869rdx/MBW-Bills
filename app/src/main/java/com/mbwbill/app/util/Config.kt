@@ -1,8 +1,9 @@
 package com.mbwbill.app.util
 
 object Config {
-    // ⚠️ Yahan apna Cloudinary cloud name daalo
-    const val CLOUDINARY_CLOUD_NAME = "YOUR_CLOUD_NAME"
-    // ⚠️ Yahan apna Unsigned upload preset name daalo
-    const val CLOUDINARY_UPLOAD_PRESET = "YOUR_UNSIGNED_PRESET"
+    // 👇 Tumhara Cloudinary Cloud Name
+    const val CLOUDINARY_CLOUD_NAME = "bnibonb"
+    
+    // 👇 Tumhara Unsigned Upload Preset
+    const val CLOUDINARY_UPLOAD_PRESET = "Mbw_bill_uploads"
 }
