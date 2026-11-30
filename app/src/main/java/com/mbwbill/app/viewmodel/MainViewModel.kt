@@ -29,7 +29,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         .flatMapLatest { warrantyDao.search(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // 👇 Search History Logic (SharedPreferences)
     private val prefs = app.getSharedPreferences("search_prefs", Application.MODE_PRIVATE)
     private val _history = MutableStateFlow<List<String>>(emptyList())
     val history: StateFlow<List<String>> = _history
@@ -38,16 +37,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         loadHistory()
     }
 
-    fun setQuery(q: String) { 
-        _searchQuery.value = q 
-    }
+    fun setQuery(q: String) { _searchQuery.value = q }
 
     fun addToHistory(query: String) {
         if (query.isBlank()) return
         val current = _history.value.toMutableList()
-        current.remove(query) // Remove if exists to push to top
+        current.remove(query)
         current.add(0, query)
-        if (current.size > 20) current.removeAt(20) // Max 20 items
+        if (current.size > 20) current.removeAt(20)
         _history.value = current
         prefs.edit().putStringSet("history", current.toSet()).apply()
     }
@@ -62,15 +59,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().remove("history").apply()
     }
 
-    // 👇 Save logic with duplicate check
     suspend fun findCustomerBySerial(serial: String): Customer? {
         return repo.getBySerial(serial)
     }
 
     suspend fun saveWarrantySerial(serial: String): Boolean {
         return try {
-            if (warrantyDao.getBySerial(serial) != null) return false // Already exists
+            if (warrantyDao.getBySerial(serial) != null) return false
             warrantyDao.insert(WarrantyCard(serial))
+            backupData() // Save karte hi backup update karo
             true
         } catch (e: Exception) { false }
     }
@@ -99,15 +96,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun backupData() {
         viewModelScope.launch {
             val allCustomers = repo.getAll().first()
-            StorageManager.saveBackupJson(getApplication(), allCustomers)
+            val allWarranty = warrantyDao.getAll().first()
+            StorageManager.saveBackupJson(getApplication(), BackupData(allCustomers, allWarranty))
         }
     }
 
     fun syncFromFolder(onComplete: () -> Unit = {}) {
         viewModelScope.launch {
             val backup = StorageManager.loadBackupJson(getApplication())
-            if (!backup.isNullOrEmpty()) {
-                for (c in backup) { repo.insert(c) }
+            if (backup != null) {
+                for (c in backup.customers) { repo.insert(c) }
+                for (w in backup.warrantyCards) { warrantyDao.insert(w) }
             }
             onComplete()
         }
