@@ -16,6 +16,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.google.firebase.auth.FirebaseAuth
 import com.mbwbill.app.ui.*
 import com.mbwbill.app.util.StorageManager
 import com.mbwbill.app.viewmodel.MainViewModel
@@ -32,20 +33,24 @@ fun AppRoot() {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("login_prefs", Context.MODE_PRIVATE) }
     
-    // 👇 Check karo ki user logged in hai ya nahi (Agar pref me data hai to logged in hai)
+    // 👇 Check karo ki user logged in hai ya nahi
     var isLoggedIn by remember { mutableStateOf(prefs.contains("user_id")) }
     var hasFolder by remember { mutableStateOf(StorageManager.getFolderUri(context) != null) }
+
+    // 👇 Background Firebase Auth (Agar offline login hua tha to net aane pe sync enable ho)
+    LaunchedEffect(isLoggedIn) {
+        if (isLoggedIn && FirebaseAuth.getInstance().currentUser == null) {
+            FirebaseAuth.getInstance().signInAnonymously()
+        }
+    }
 
     MaterialTheme {
         Surface(modifier = Modifier.fillMaxSize()) {
             if (!isLoggedIn) {
-                // Step 1: Login
                 LoginScreen(onLoginSuccess = { isLoggedIn = true })
             } else if (!hasFolder) {
-                // Step 2: Folder Setup
                 SetupScreen(onFolderSelected = { hasFolder = true })
             } else {
-                // Step 3: Main App
                 MainAppNavigation()
             }
         }
@@ -68,7 +73,6 @@ fun MainAppNavigation() {
     }
 
     NavHost(navController = nav, startDestination = "home") {
-        // ... (Tumhara baaki ka pura NavHost code waisa hi rahega jo pehle tha)
         composable("home") { entry ->
             val scannedResult by entry.savedStateHandle.getStateFlow("scanned_result", "").collectAsState()
             LaunchedEffect(scannedResult) {
@@ -89,11 +93,15 @@ fun MainAppNavigation() {
                 onOpenWarrantyList = { nav.navigate("warranties") }
             )
         }
-        
-        composable("edit/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
+
+        composable(
+            "edit/{id}",
+            arguments = listOf(navArgument("id") { type = NavType.LongType })
+        ) { entry ->
             val id = entry.arguments?.getLong("id") ?: 0L
             val scannedIndex by entry.savedStateHandle.getStateFlow("scanned_index", -1).collectAsState()
             val scannedValue by entry.savedStateHandle.getStateFlow("scanned_value", "").collectAsState()
+
             AddEditScreen(
                 customerId = id,
                 viewModel = vm,
@@ -111,7 +119,10 @@ fun MainAppNavigation() {
             )
         }
 
-        composable("detail/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
+        composable(
+            "detail/{id}",
+            arguments = listOf(navArgument("id") { type = NavType.LongType })
+        ) { entry ->
             val id = entry.arguments?.getLong("id") ?: 0L
             DetailScreen(
                 customerId = id,
@@ -140,22 +151,36 @@ fun MainAppNavigation() {
         }
 
         composable("history") {
-            HistoryScreen(viewModel = vm, onBack = safePopBack, onSearchItemClick = { query ->
-                vm.setQuery(query)
-                safePopBack()
-            })
+            HistoryScreen(
+                viewModel = vm,
+                onBack = safePopBack,
+                onSearchItemClick = { query ->
+                    vm.setQuery(query)
+                    safePopBack()
+                }
+            )
         }
 
         composable("warranty") {
-            WarrantyScreen(viewModel = vm, onBack = safePopBack)
+            WarrantyScreen(
+                viewModel = vm,
+                onBack = safePopBack
+            )
         }
 
         composable("customers") {
-            CustomerListScreen(viewModel = vm, onBack = safePopBack, onOpen = { id -> nav.navigate("detail/$id") })
+            CustomerListScreen(
+                viewModel = vm,
+                onBack = safePopBack,
+                onOpen = { id -> nav.navigate("detail/$id") }
+            )
         }
 
         composable("warranties") {
-            WarrantyListScreen(viewModel = vm, onBack = safePopBack)
+            WarrantyListScreen(
+                viewModel = vm,
+                onBack = safePopBack
+            )
         }
     }
 }
