@@ -1,3 +1,4 @@
+
 package com.mbwbill.app.ui
 
 import android.Manifest
@@ -62,7 +63,8 @@ import kotlin.math.max
 @Composable
 fun ScannerScreen(
     onBack: () -> Unit,
-    onScanned: (String) -> Unit
+    onScanned: (String) -> Unit,
+    isContinuousMode: Boolean = false // 👈 Naya parameter
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -95,12 +97,9 @@ fun ScannerScreen(
     var zoomRatio by remember { mutableFloatStateOf(1.0f) }
     var maxZoom by remember { mutableFloatStateOf(1f) }
 
-    // 👇 States
     var isScanning by remember { mutableStateOf(true) }
     var detectedBarcode by remember { mutableStateOf<Barcode?>(null) }
     var mappedRect by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
-    
-    // 👇 Crop Image State
     var croppedImageBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
 
     val toneGen = remember { ToneGenerator(AudioManager.STREAM_MUSIC, 100) }
@@ -182,7 +181,6 @@ fun ScannerScreen(
                                                 )
                                             }
                                             
-                                            // 👇 Crop the QR/Barcode from the live camera frame
                                             if (box != null) {
                                                 try {
                                                     val fullBitmap = imageProxy.toBitmap()
@@ -203,7 +201,6 @@ fun ScannerScreen(
                                                 }
                                             }
 
-                                            // 👇 Changed Sound to Standard Beep
                                             toneGen.startTone(ToneGenerator.TONE_PROP_BEEP, 150)
                                             if (vibrator.hasVibrator()) {
                                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -249,7 +246,6 @@ fun ScannerScreen(
             modifier = Modifier.fillMaxSize()
         )
 
-        // Canvas for Overlay, Green Box, and Cropped Image
         Canvas(modifier = Modifier.fillMaxSize()) {
             val boxWidth = size.width * 0.75f
             val boxHeight = size.width * 0.75f
@@ -259,7 +255,6 @@ fun ScannerScreen(
             val darkColor = Color.Black.copy(alpha = 0.5f)
 
             if (isScanning) {
-                // Scanning UI (Corners + Dark Background)
                 drawRect(darkColor, size = Size(size.width, top))
                 drawRect(darkColor, topLeft = Offset(0f, top + boxHeight), size = Size(size.width, size.height - top - boxHeight))
                 drawRect(darkColor, topLeft = Offset(0f, top), size = Size(left, boxHeight))
@@ -281,10 +276,7 @@ fun ScannerScreen(
                 val lineY = top + (boxHeight * scanLineY)
                 drawLine(Color.White.copy(alpha = 0.5f), start = Offset(left, lineY), end = Offset(left + boxWidth, lineY), strokeWidth = 2.dp.toPx())
             } else {
-                // Detected State (Draw Cropped Image + Green Box)
                 mappedRect?.let { rect ->
-                    
-                    // 1. Pehle Image Draw karo box ke andar
                     croppedImageBitmap?.let { img ->
                         drawImage(
                             image = img,
@@ -292,8 +284,6 @@ fun ScannerScreen(
                             dstSize = IntSize(rect.width.toInt(), rect.height.toInt())
                         )
                     }
-
-                    // 2. Upar Green Border Draw karo
                     drawRoundRect(
                         color = Color(0xFF4CAF50),
                         topLeft = Offset(rect.left, rect.top),
@@ -315,7 +305,6 @@ fun ScannerScreen(
             Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White)
         }
 
-        // Bottom Card for Confirmation
         if (!isScanning && detectedBarcode != null) {
             Card(
                 modifier = Modifier
@@ -342,33 +331,53 @@ fun ScannerScreen(
                     Spacer(Modifier.height(20.dp))
                     
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(
-                            onClick = {
-                                // Rescan dabao to image hatao aur camera chalu karo
-                                detectedBarcode = null
-                                mappedRect = null
-                                croppedImageBitmap = null
-                                isScanning = true
+                        if (isContinuousMode) {
+                            // 👇 Continuous Mode Buttons
+                            TextButton(onClick = { onBack() }) {
+                                Text("Finish")
                             }
-                        ) {
-                            Text("Rescan")
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Button(
-                            onClick = {
-                                imageAnalysisRef?.clearAnalyzer()
-                                onScanned(detectedBarcode!!.rawValue ?: "")
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50))
-                        ) {
-                            Text("OK, Use This", color = Color.White)
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Button(
+                                onClick = {
+                                    onScanned(detectedBarcode!!.rawValue ?: "")
+                                    // Wapas scan ke liye ready karo
+                                    detectedBarcode = null
+                                    mappedRect = null
+                                    croppedImageBitmap = null
+                                    isScanning = true
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50))
+                            ) {
+                                Text("Save & Add Next", color = Color.White)
+                            }
+                        } else {
+                            // 👇 Normal Mode Buttons
+                            TextButton(
+                                onClick = {
+                                    detectedBarcode = null
+                                    mappedRect = null
+                                    croppedImageBitmap = null
+                                    isScanning = true
+                                }
+                            ) {
+                                Text("Rescan")
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Button(
+                                onClick = {
+                                    imageAnalysisRef?.clearAnalyzer()
+                                    onScanned(detectedBarcode!!.rawValue ?: "")
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50))
+                            ) {
+                                Text("OK, Use This", color = Color.White)
+                            }
                         }
                     }
                 }
             }
         }
 
-        // Zoom Slider
         if (isScanning) {
             Column(
                 modifier = Modifier
