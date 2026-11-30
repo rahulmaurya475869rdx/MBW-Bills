@@ -21,7 +21,15 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.mbwbill.app.ui.*
+import com.mbwbill.app.ui.AddEditScreen
+import com.mbwbill.app.ui.CustomerListScreen
+import com.mbwbill.app.ui.DetailScreen
+import com.mbwbill.app.ui.HistoryScreen
+import com.mbwbill.app.ui.HomeScreen
+import com.mbwbill.app.ui.ScannerScreen
+import com.mbwbill.app.ui.SetupScreen
+import com.mbwbill.app.ui.WarrantyListScreen
+import com.mbwbill.app.ui.WarrantyScreen
 import com.mbwbill.app.util.StorageManager
 import com.mbwbill.app.viewmodel.MainViewModel
 
@@ -54,7 +62,7 @@ fun MainAppNavigation() {
     val nav = rememberNavController()
     val vm: MainViewModel = viewModel()
 
-    // App khulte hi data load karo
+    // App khulte hi folder se data load karo
     LaunchedEffect(Unit) {
         vm.syncFromFolder()
     }
@@ -68,7 +76,7 @@ fun MainAppNavigation() {
             LaunchedEffect(scannedResult) {
                 if (scannedResult.isNotBlank()) {
                     vm.setQuery(scannedResult)
-                    vm.addToHistory(scannedResult) // Search history me save karo
+                    vm.addToHistory(scannedResult)
                     entry.savedStateHandle.remove<String>("scanned_result")
                 }
             }
@@ -79,7 +87,9 @@ fun MainAppNavigation() {
                 onOpen = { id -> nav.navigate("detail/$id") },
                 onScan = { nav.navigate("scanner") },
                 onOpenHistory = { nav.navigate("history") },
-                onOpenWarranty = { nav.navigate("warranty") }
+                onOpenWarranty = { nav.navigate("warranty") },
+                onOpenCustomersList = { nav.navigate("customers") },
+                onOpenWarrantyList = { nav.navigate("warranties") }
             )
         }
 
@@ -153,6 +163,21 @@ fun MainAppNavigation() {
 
         composable("warranty") {
             WarrantyScreen(
+                viewModel = vm,
+                onBack = { nav.popBackStack() }
+            )
+        }
+
+        composable("customers") {
+            CustomerListScreen(
+                viewModel = vm,
+                onBack = { nav.popBackStack() },
+                onOpen = { id -> nav.navigate("detail/$id") }
+            )
+        }
+
+        composable("warranties") {
+            WarrantyListScreen(
                 viewModel = vm,
                 onBack = { nav.popBackStack() }
             )
