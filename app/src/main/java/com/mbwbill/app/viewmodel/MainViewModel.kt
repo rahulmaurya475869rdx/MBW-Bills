@@ -67,9 +67,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return try {
             if (warrantyDao.getBySerial(serial) != null) return false
             warrantyDao.insert(WarrantyCard(serial))
-            backupData() // Save karte hi backup update karo
+            backupData()
             true
         } catch (e: Exception) { false }
+    }
+
+    // 👇 Naya Delete Function
+    fun deleteWarranty(serialNo: String) {
+        viewModelScope.launch {
+            warrantyDao.deleteBySerial(serialNo)
+            backupData()
+        }
     }
 
     fun save(c: Customer, onDone: () -> Unit) {
