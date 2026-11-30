@@ -88,7 +88,6 @@ fun HomeScreen(
             TopAppBar(
                 title = { Text("MBW Bill", fontWeight = FontWeight.Bold) },
                 actions = {
-                    // 👇 Naya Cloud Restore Button
                     IconButton(
                         enabled = !restoring,
                         onClick = {
@@ -133,13 +132,12 @@ fun HomeScreen(
             )
         },
         bottomBar = {
+            // 👇 BottomAppBar fix kiya gaya hai
             BottomAppBar(
-                modifier = Modifier.height(72.dp).padding(horizontal = 8.dp),
-                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                windowInsets = WindowInsets(0,0,0,0)
+                containerColor = MaterialTheme.colorScheme.surfaceVariant
             ) {
                 Row(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
