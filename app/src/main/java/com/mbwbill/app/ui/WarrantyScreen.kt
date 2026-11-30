@@ -10,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -28,12 +29,13 @@ fun WarrantyScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var selectedYear by remember { mutableStateOf("") }
+    // 👇 rememberSaveable ka use kiya taaki process kill par bhi year yaad rahe
+    var selectedYear by rememberSaveable { mutableStateOf("") }
     var scannedSerial by remember { mutableStateOf<String?>(null) }
     var showMonthDialog by remember { mutableStateOf(false) }
 
     if (selectedYear.isEmpty()) {
-        // 👇 Step 1: Year Selection Screen
+        // Step 1: Year Selection (Sirf tab dikhega jab year select nahi hoga)
         Scaffold(
             topBar = {
                 TopAppBar(
@@ -68,7 +70,7 @@ fun WarrantyScreen(
             }
         }
     } else {
-        // 👇 Step 2: Scanner and Month Dialog
+        // Step 2: Scanner aur Month Dialog
         Box(Modifier.fillMaxSize()) {
             ScannerScreen(
                 onBack = onBack,
@@ -101,6 +103,7 @@ fun WarrantyScreen(
                                             }
                                         }
                                         showMonthDialog = false
+                                        // 👇 Year reset NAHI kar rahe, taaki agla scan isi year me ho
                                     },
                                     modifier = Modifier.fillMaxWidth().height(40.dp),
                                     contentPadding = PaddingValues(0.dp)
