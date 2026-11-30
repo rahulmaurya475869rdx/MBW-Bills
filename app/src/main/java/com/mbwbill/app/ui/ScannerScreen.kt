@@ -63,7 +63,8 @@ import kotlin.math.max
 fun ScannerScreen(
     onBack: () -> Unit,
     onScanned: (String) -> Unit,
-    isContinuousMode: Boolean = false // 👈 Naya parameter
+    isContinuousMode: Boolean = false,
+    isExternalPaused: Boolean = false // 👈 Naya parameter
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -100,6 +101,10 @@ fun ScannerScreen(
     var detectedBarcode by remember { mutableStateOf<Barcode?>(null) }
     var mappedRect by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     var croppedImageBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+
+    // 👇 Pause logic ke liye state
+    val currentIsScanning by rememberUpdatedState(isScanning)
+    val currentIsExternalPaused by rememberUpdatedState(isExternalPaused)
 
     val toneGen = remember { ToneGenerator(AudioManager.STREAM_MUSIC, 100) }
     val vibrator = remember {
@@ -156,12 +161,13 @@ fun ScannerScreen(
 
                     imageAnalysis.setAnalyzer(cameraExecutor) { imageProxy ->
                         val mediaImage = imageProxy.image
-                        if (mediaImage != null && isScanning) {
+                        // 👇 Yahan pause check laga diya hai
+                        if (mediaImage != null && currentIsScanning && !currentIsExternalPaused) {
                             val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
                             
                             barcodeScanner.process(image)
                                 .addOnSuccessListener { barcodes ->
-                                    if (isScanning) {
+                                    if (currentIsScanning && !currentIsExternalPaused) {
                                         val valid = barcodes.firstOrNull { !it.rawValue.isNullOrBlank() && it.rawValue!!.trim().length > 3 }
                                         
                                         if (valid != null) {
@@ -331,7 +337,6 @@ fun ScannerScreen(
                     
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         if (isContinuousMode) {
-                            // 👇 Continuous Mode Buttons
                             TextButton(onClick = { onBack() }) {
                                 Text("Finish")
                             }
@@ -339,7 +344,6 @@ fun ScannerScreen(
                             Button(
                                 onClick = {
                                     onScanned(detectedBarcode!!.rawValue ?: "")
-                                    // Wapas scan ke liye ready karo
                                     detectedBarcode = null
                                     mappedRect = null
                                     croppedImageBitmap = null
@@ -350,7 +354,6 @@ fun ScannerScreen(
                                 Text("Save & Add Next", color = Color.White)
                             }
                         } else {
-                            // 👇 Normal Mode Buttons
                             TextButton(
                                 onClick = {
                                     detectedBarcode = null
