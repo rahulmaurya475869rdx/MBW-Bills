@@ -62,4 +62,27 @@ fun WarrantyListScreen(
                         ) {
                             Icon(Icons.Default.Badge, contentDescription = null, modifier = Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
                             Spacer(Modifier.height(8.dp))
-                            Text(wc.serialNo, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis
+                            Text(wc.serialNo, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (selectedWarranty != null) {
+        AlertDialog(
+            onDismissRequest = { selectedWarranty = null },
+            icon = { Icon(Icons.Default.Badge, contentDescription = null, modifier = Modifier.size(48.dp)) },
+            title = { Text("Warranty Serial No.") },
+            text = { 
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                    Text(selectedWarranty!!.serialNo, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                    Spacer(Modifier.height(8.dp))
+                    Text("Saved on: ${java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.getDefault()).format(java.util.Date(selectedWarranty!!.createdAt))}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            confirmButton = { Button(onClick = { selectedWarranty = null }) { Text("Close") } }
+        )
+    }
+}
