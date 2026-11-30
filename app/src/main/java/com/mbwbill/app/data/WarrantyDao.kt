@@ -19,4 +19,8 @@ interface WarrantyDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(card: WarrantyCard)
+
+    // 👇 Naya Delete function
+    @Query("DELETE FROM warranty_cards WHERE serialNo = :serial")
+    suspend fun deleteBySerial(serial: String)
 }
