@@ -171,7 +171,7 @@ fun HomeScreen(
             )
 
             if (query.isBlank()) {
-                // 👇 CATEGORY VIEW (Jab search khali ho)
+                // CATEGORY VIEW (Jab search khali ho)
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(16.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp)
@@ -192,7 +192,7 @@ fun HomeScreen(
                     )
                 }
             } else {
-                // 👇 SEARCH RESULTS VIEW (Jab search kuch type kiya ho)
+                // SEARCH RESULTS VIEW
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
                     contentPadding = PaddingValues(12.dp),
@@ -206,7 +206,10 @@ fun HomeScreen(
                         }
                         items(warrantyCards, key = { it.serialNo }) { wc ->
                             Card(
-                                modifier = Modifier.aspectRatio(1f).clickable { selectedWarranty = wc },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(120.dp)
+                                    .clickable { selectedWarranty = wc },
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
                             ) {
                                 Column(
@@ -214,9 +217,15 @@ fun HomeScreen(
                                     verticalArrangement = Arrangement.Center,
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    Icon(Icons.Default.Badge, contentDescription = null, modifier = Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
-                                    Spacer(Modifier.height(8.dp))
-                                    Text(wc.serialNo, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Icon(Icons.Default.Badge, contentDescription = null, modifier = Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(wc.serialNo, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
+                                    
+                                    // 👇 Yahan Search Grid me Mfg Date add kiya hai
+                                    if (wc.mfgDate.isNotBlank()) {
+                                        Spacer(Modifier.height(2.dp))
+                                        Text("Mfg: ${wc.mfgDate}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSecondaryContainer, fontWeight = FontWeight.Medium)
+                                    }
                                 }
                             }
                         }
@@ -228,7 +237,10 @@ fun HomeScreen(
                         }
                         items(customers, key = { it.id }) { c ->
                             Card(
-                                modifier = Modifier.aspectRatio(1f).clickable { onOpen(c.id) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(110.dp) // 👈 Customer card ko bhi chhota kiya gaya hai
+                                    .clickable { onOpen(c.id) },
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                             ) {
                                 Column(
@@ -236,7 +248,7 @@ fun HomeScreen(
                                     verticalArrangement = Arrangement.Center,
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    Text(c.name, fontWeight = FontWeight.Bold, fontSize = 16.sp, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(c.name, fontWeight = FontWeight.Bold, fontSize = 14.sp, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Spacer(Modifier.height(4.dp))
                                     Text("📱 ${c.mobile}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
@@ -248,6 +260,7 @@ fun HomeScreen(
         }
     }
 
+    // 👇 Popup Dialog me bhi Mfg Date update kiya
     if (selectedWarranty != null) {
         AlertDialog(
             onDismissRequest = { selectedWarranty = null },
@@ -256,6 +269,13 @@ fun HomeScreen(
             text = { 
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                     Text(selectedWarranty!!.serialNo, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                    
+                    // 👇 Ye part add kiya
+                    if (selectedWarranty!!.mfgDate.isNotBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text("Mfg Date: ${selectedWarranty!!.mfgDate}", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    }
+                    
                     Spacer(Modifier.height(8.dp))
                     Text("Saved on: ${java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.getDefault()).format(java.util.Date(selectedWarranty!!.createdAt))}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
