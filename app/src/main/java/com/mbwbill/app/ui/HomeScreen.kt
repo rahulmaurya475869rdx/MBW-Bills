@@ -22,6 +22,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
@@ -45,7 +46,9 @@ fun HomeScreen(
     onOpen: (Long) -> Unit,
     onScan: () -> Unit,
     onOpenHistory: () -> Unit,
-    onOpenWarranty: () -> Unit
+    onOpenWarranty: () -> Unit,
+    onOpenCustomersList: () -> Unit,
+    onOpenWarrantyList: () -> Unit
 ) {
     val context = LocalContext.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -57,7 +60,6 @@ fun HomeScreen(
     var syncing by remember { mutableStateOf(false) }
     var selectedWarranty by remember { mutableStateOf<WarrantyCard?>(null) }
 
-    // Back button clear logic
     BackHandler(enabled = query.isNotBlank()) {
         viewModel.setQuery("")
         keyboardController?.hide()
@@ -109,7 +111,6 @@ fun HomeScreen(
             )
         },
         bottomBar = {
-            // 👇 NAYA CLEAN BOTTOM BAR DESIGN
             BottomAppBar(
                 modifier = Modifier.height(72.dp).padding(horizontal = 8.dp),
                 containerColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -137,7 +138,7 @@ fun HomeScreen(
                     }
                     
                     IconButton(onClick = onOpenWarranty) {
-                        Icon(Icons.Default.AddCard, contentDescription = "Warranty")
+                        Icon(Icons.Default.AddCard, contentDescription = "Warranty Scan")
                     }
                 }
             }
@@ -157,7 +158,7 @@ fun HomeScreen(
                         }
                     } else {
                         IconButton(onClick = onScan) {
-                            Icon(Icons.Default.QrCodeScanner, contentDescription = "Scan Search")
+                            Icon(Icons.Default.QrCodeScanner, contentDescription = "Scan")
                         }
                     }
                 },
@@ -169,11 +170,29 @@ fun HomeScreen(
                 })
             )
 
-            if (customers.isEmpty() && warrantyCards.isEmpty()) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("Koi data nahi hai.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (query.isBlank()) {
+                // 👇 CATEGORY VIEW (Jab search khali ho)
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    CategoryCard(
+                        title = "Customers",
+                        count = customers.size,
+                        icon = Icons.Default.Person,
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenCustomersList
+                    )
+                    CategoryCard(
+                        title = "Warranty Cards",
+                        count = warrantyCards.size,
+                        icon = Icons.Default.Badge,
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenWarrantyList
+                    )
                 }
             } else {
+                // 👇 SEARCH RESULTS VIEW (Jab search kuch type kiya ho)
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
                     contentPadding = PaddingValues(12.dp),
@@ -187,9 +206,7 @@ fun HomeScreen(
                         }
                         items(warrantyCards, key = { it.serialNo }) { wc ->
                             Card(
-                                modifier = Modifier
-                                    .aspectRatio(1f)
-                                    .clickable { selectedWarranty = wc },
+                                modifier = Modifier.aspectRatio(1f).clickable { selectedWarranty = wc },
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
                             ) {
                                 Column(
@@ -199,13 +216,7 @@ fun HomeScreen(
                                 ) {
                                     Icon(Icons.Default.Badge, contentDescription = null, modifier = Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
                                     Spacer(Modifier.height(8.dp))
-                                    Text(
-                                        text = wc.serialNo,
-                                        fontWeight = FontWeight.Bold,
-                                        textAlign = TextAlign.Center,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    Text(wc.serialNo, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -217,9 +228,7 @@ fun HomeScreen(
                         }
                         items(customers, key = { it.id }) { c ->
                             Card(
-                                modifier = Modifier
-                                    .aspectRatio(1f)
-                                    .clickable { onOpen(c.id) },
+                                modifier = Modifier.aspectRatio(1f).clickable { onOpen(c.id) },
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                             ) {
                                 Column(
@@ -227,29 +236,9 @@ fun HomeScreen(
                                     verticalArrangement = Arrangement.Center,
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    Text(
-                                        text = c.name,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 16.sp,
-                                        textAlign = TextAlign.Center,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    Text(c.name, fontWeight = FontWeight.Bold, fontSize = 16.sp, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Spacer(Modifier.height(4.dp))
-                                    Text(
-                                        text = "📱 ${c.mobile}",
-                                        fontSize = 12.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Spacer(Modifier.height(8.dp))
-                                    Box(
-                                        modifier = Modifier
-                                            .size(10.dp)
-                                            .background(
-                                                color = if (c.synced) Color(0xFF4CAF50) else MaterialTheme.colorScheme.error,
-                                                shape = RoundedCornerShape(50)
-                                            )
-                                    )
+                                    Text("📱 ${c.mobile}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
@@ -266,25 +255,31 @@ fun HomeScreen(
             title = { Text("Warranty Serial No.") },
             text = { 
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = selectedWarranty!!.serialNo,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center
-                    )
+                    Text(selectedWarranty!!.serialNo, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                     Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = "Saved on: ${java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.getDefault()).format(java.util.Date(selectedWarranty!!.createdAt))}",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Text("Saved on: ${java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.getDefault()).format(java.util.Date(selectedWarranty!!.createdAt))}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             },
-            confirmButton = {
-                Button(onClick = { selectedWarranty = null }) {
-                    Text("Close")
-                }
-            }
+            confirmButton = { Button(onClick = { selectedWarranty = null }) { Text("Close") } }
         )
+    }
+}
+
+@Composable
+fun CategoryCard(title: String, count: Int, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Card(
+        modifier = modifier.height(120.dp).clickable { onClick() },
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(16.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(36.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            Spacer(Modifier.height(8.dp))
+            Text(title, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            Text("$count Items", fontSize = 12.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
+        }
     }
 }
