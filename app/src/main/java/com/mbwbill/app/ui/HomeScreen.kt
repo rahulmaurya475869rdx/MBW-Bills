@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -54,11 +55,9 @@ fun HomeScreen(
     val warrantyCards by viewModel.warrantyCards.collectAsStateWithLifecycle()
     
     var syncing by remember { mutableStateOf(false) }
-    
-    // Warranty Detail Popup
     var selectedWarranty by remember { mutableStateOf<WarrantyCard?>(null) }
 
-    // 👇 BACK BUTTON CLEAR LOGIC
+    // Back button clear logic
     BackHandler(enabled = query.isNotBlank()) {
         viewModel.setQuery("")
         keyboardController?.hide()
@@ -110,31 +109,41 @@ fun HomeScreen(
             )
         },
         bottomBar = {
+            // 👇 NAYA CLEAN BOTTOM BAR DESIGN
             BottomAppBar(
-                actions = {
+                modifier = Modifier.height(72.dp).padding(horizontal = 8.dp),
+                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                windowInsets = WindowInsets(0,0,0,0)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
                     IconButton(onClick = onScan) {
-                        Icon(Icons.Default.QrCodeScanner, contentDescription = "Scan Search", tint = MaterialTheme.colorScheme.primary)
+                        Icon(Icons.Default.QrCodeScanner, contentDescription = "Scan Search")
                     }
+                    
                     Button(
                         onClick = onAdd,
                         modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                        shape = RoundedCornerShape(24.dp)
                     ) {
-                        Text("Add New Detail", color = MaterialTheme.colorScheme.onPrimary)
+                        Text("Add New Detail", fontWeight = FontWeight.Bold)
                     }
+                    
                     IconButton(onClick = onOpenHistory) {
                         Icon(Icons.Default.History, contentDescription = "History")
                     }
+                    
                     IconButton(onClick = onOpenWarranty) {
-                        Icon(Icons.Default.AddCard, contentDescription = "Warranty Scan")
+                        Icon(Icons.Default.AddCard, contentDescription = "Warranty")
                     }
                 }
-            )
+            }
         }
     ) { padding ->
         Column(modifier = Modifier.padding(padding).fillMaxSize()) {
-            
-            // 👇 SEARCH BAR WITH ONSEARCH ACTION
             OutlinedTextField(
                 value = query,
                 onValueChange = { viewModel.setQuery(it) },
@@ -155,7 +164,6 @@ fun HomeScreen(
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = {
-                    // 👇 Jab keyboard se Search dabaye tabhi history me save karo
                     viewModel.addToHistory(query)
                     keyboardController?.hide()
                 })
@@ -166,7 +174,6 @@ fun HomeScreen(
                     Text("Koi data nahi hai.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             } else {
-                // 👇 GRID (SQUARE BOXES) LAYOUT
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
                     contentPadding = PaddingValues(12.dp),
@@ -174,7 +181,6 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    // ===== WARRANTY CARDS SECTION =====
                     if (warrantyCards.isNotEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Text("Warranty Cards", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(vertical = 4.dp))
@@ -182,7 +188,7 @@ fun HomeScreen(
                         items(warrantyCards, key = { it.serialNo }) { wc ->
                             Card(
                                 modifier = Modifier
-                                    .aspectRatio(1f) // Square box
+                                    .aspectRatio(1f)
                                     .clickable { selectedWarranty = wc },
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
                             ) {
@@ -196,7 +202,7 @@ fun HomeScreen(
                                     Text(
                                         text = wc.serialNo,
                                         fontWeight = FontWeight.Bold,
-                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                        textAlign = TextAlign.Center,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -205,7 +211,6 @@ fun HomeScreen(
                         }
                     }
 
-                    // ===== CUSTOMERS SECTION =====
                     if (customers.isNotEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Text("Customers", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(vertical = 4.dp))
@@ -213,7 +218,7 @@ fun HomeScreen(
                         items(customers, key = { it.id }) { c ->
                             Card(
                                 modifier = Modifier
-                                    .aspectRatio(1f) // Square box
+                                    .aspectRatio(1f)
                                     .clickable { onOpen(c.id) },
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                             ) {
@@ -226,7 +231,7 @@ fun HomeScreen(
                                         text = c.name,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 16.sp,
-                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                        textAlign = TextAlign.Center,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -237,7 +242,6 @@ fun HomeScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     Spacer(Modifier.height(8.dp))
-                                    // Sync Status dot
                                     Box(
                                         modifier = Modifier
                                             .size(10.dp)
@@ -255,7 +259,6 @@ fun HomeScreen(
         }
     }
 
-    // 👇 WARRANTY DETAIL POPUP DIALOG
     if (selectedWarranty != null) {
         AlertDialog(
             onDismissRequest = { selectedWarranty = null },
@@ -267,7 +270,7 @@ fun HomeScreen(
                         text = selectedWarranty!!.serialNo,
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        textAlign = TextAlign.Center
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
