@@ -63,16 +63,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return repo.getBySerial(serial)
     }
 
-    suspend fun saveWarrantySerial(serial: String): Boolean {
+    // 👇 Yahan mfgDate add kiya gaya hai
+    suspend fun saveWarrantySerial(serial: String, mfgDate: String): Boolean {
         return try {
             if (warrantyDao.getBySerial(serial) != null) return false
-            warrantyDao.insert(WarrantyCard(serial))
+            warrantyDao.insert(WarrantyCard(serialNo = serial, mfgDate = mfgDate))
             backupData()
             true
         } catch (e: Exception) { false }
     }
 
-    // 👇 Naya Delete Function
     fun deleteWarranty(serialNo: String) {
         viewModelScope.launch {
             warrantyDao.deleteBySerial(serialNo)
