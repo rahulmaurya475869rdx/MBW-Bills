@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
+import com.mbwbill.app.data.BackupData
 import com.mbwbill.app.data.Customer
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
@@ -40,15 +41,13 @@ object StorageManager {
         if (imgFolder == null || !imgFolder.isDirectory) {
             imgFolder = appFolder.createDirectory("Images")
         }
-        
-        // 👇 Gallery hide logic: .nomedia file banayenge
         if (imgFolder != null && imgFolder.findFile(".nomedia") == null) {
             imgFolder.createFile("application/octet-stream", ".nomedia")
         }
         return imgFolder
     }
 
-    fun saveBackupJson(context: Context, customers: List<Customer>) {
+    fun saveBackupJson(context: Context, backupData: BackupData) {
         val appFolder = getOrCreateAppFolder(context) ?: return
         var jsonFile = appFolder.findFile("customers_backup.json")
         if (jsonFile == null) {
@@ -60,7 +59,7 @@ object StorageManager {
                 if (outputStream != null) {
                     outputStream.use { os ->
                         val writer = OutputStreamWriter(os)
-                        writer.write(Gson().toJson(customers))
+                        writer.write(Gson().toJson(backupData))
                         writer.flush()
                     }
                 }
@@ -70,7 +69,7 @@ object StorageManager {
         }
     }
 
-    fun loadBackupJson(context: Context): List<Customer>? {
+    fun loadBackupJson(context: Context): BackupData? {
         val appFolder = getOrCreateAppFolder(context) ?: return null
         val jsonFile = appFolder.findFile("customers_backup.json") ?: return null
         return try {
@@ -78,8 +77,23 @@ object StorageManager {
             if (inputStream != null) {
                 inputStream.use { isStream ->
                     val reader = InputStreamReader(isStream)
+                    val jsonString = reader.readText()
+                    
+                    // Naya format try karo
+                    try {
+                        val data = Gson().fromJson(jsonString, BackupData::class.java)
+                        if (data != null && (data.customers != null || data.warrantyCards != null)) return data
+                    } catch (e: Exception) {
+                        // Ignore
+                    }
+                    
+                    // Purana format try karo (sirf customers)
                     val type = object : TypeToken<List<Customer>>() {}.type
-                    Gson().fromJson(reader, type)
+                    val customers: List<Customer>? = Gson().fromJson(jsonString, type)
+                    if (customers != null) {
+                        return BackupData(customers = customers)
+                    }
+                    null
                 }
             } else null
         } catch (e: Exception) {
