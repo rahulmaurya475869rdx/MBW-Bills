@@ -3,12 +3,16 @@ package com.mbwbill.app
 import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
@@ -24,6 +28,13 @@ import com.mbwbill.app.viewmodel.MainViewModel
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        
+        // 👇 Status Bar aur Navigation Bar ko dark mode ke hisaab se set karo
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
+        
         setContent { AppRoot() }
     }
 }
@@ -33,18 +44,29 @@ fun AppRoot() {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("login_prefs", Context.MODE_PRIVATE) }
     
-    // 👇 Check karo ki user logged in hai ya nahi
     var isLoggedIn by remember { mutableStateOf(prefs.contains("user_id")) }
     var hasFolder by remember { mutableStateOf(StorageManager.getFolderUri(context) != null) }
 
-    // 👇 Background Firebase Auth (Agar offline login hua tha to net aane pe sync enable ho)
     LaunchedEffect(isLoggedIn) {
         if (isLoggedIn && FirebaseAuth.getInstance().currentUser == null) {
             FirebaseAuth.getInstance().signInAnonymously()
         }
     }
 
-    MaterialTheme {
+    // 👇 Yahan hum custom Dark Theme define kar rahe hain
+    val darkColors = darkColorScheme(
+        primary = Color(0xFFD0BCFF), // Light Purple (Buttons/Text ke liye)
+        onPrimary = Color(0xFF381E72),
+        primaryContainer = Color(0xFF4F378B), // Cards ke liye
+        onPrimaryContainer = Color(0xFFEADDFF),
+        secondaryContainer = Color(0xFF49454F), // Warranty Cards ke liye
+        onSecondaryContainer = Color(0xFFE6E1E5),
+        background = Color(0xFF141218), // App ka pura background dark
+        surface = Color(0xFF1D1B20), // Dialogs/Cards ka background
+        onSurface = Color(0xFFE6E1E5) // Normal Text (White)
+    )
+
+    MaterialTheme(colorScheme = darkColors) {
         Surface(modifier = Modifier.fillMaxSize()) {
             if (!isLoggedIn) {
                 LoginScreen(onLoginSuccess = { isLoggedIn = true })
