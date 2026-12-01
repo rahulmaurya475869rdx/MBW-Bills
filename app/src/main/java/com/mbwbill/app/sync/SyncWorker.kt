@@ -15,6 +15,8 @@ import java.io.IOException
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         return try {
+            // 👇 1. Auth Check
+            setProgress(workDataOf("current" to 0, "total" to 0, "status" to "Authenticating..."))
             val auth = FirebaseAuth.getInstance()
             if (auth.currentUser == null) {
                 auth.signInAnonymously().await()
@@ -29,17 +31,28 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             val unsyncedWarranty = warrantyDao.getUnsynced()
             val totalItems = unsyncedCustomers.size + unsyncedWarranty.size
 
-            var currentItem = 0
-            setProgress(workDataOf("current" to currentItem, "total" to totalItems))
+            // Agar sync karne ke liye kuch nahi hai
+            if (totalItems == 0) {
+                setProgress(workDataOf("current" to 0, "total" to 0, "status" to "Everything is up to date!"))
+                return Result.success()
+            }
 
+            var currentItem = 0
+            setProgress(workDataOf("current" to currentItem, "total" to totalItems, "status" to "Syncing data..."))
+
+            // 👇 2. Sync Customers
             for (c in unsyncedCustomers) {
-                // 👇 Agar image upload fail hui to sync skip karo, data loss na ho
+                setProgress(workDataOf("current" to currentItem, "total" to totalItems, "status" to "Uploading images for ${c.name}..."))
+                
+                // Agar image fail hui to exception throw hoga (null return karega)
                 val billUrls = uploadImages(c.billImages) 
                 val warrantyUrls = uploadImages(c.warrantyImages)
                 
                 if (billUrls == null || warrantyUrls == null) {
-                    return Result.retry() // Image upload fail, retry later
+                    throw Exception("Image upload failed. Check internet.")
                 }
+
+                setProgress(workDataOf("current" to currentItem, "total" to totalItems, "status" to "Saving ${c.name} to database..."))
 
                 val data = hashMapOf(
                     "id" to c.id, "name" to c.name, "address" to c.address,
@@ -52,10 +65,13 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 customerDao.markSynced(c.id)
 
                 currentItem++
-                setProgress(workDataOf("current" to currentItem, "total" to totalItems))
+                setProgress(workDataOf("current" to currentItem, "total" to totalItems, "status" to "Syncing data..."))
             }
 
+            // 👇 3. Sync Warranty Cards
             for (w in unsyncedWarranty) {
+                setProgress(workDataOf("current" to currentItem, "total" to totalItems, "status" to "Syncing Warranty Card..."))
+                
                 val data = hashMapOf(
                     "serialNo" to w.serialNo, "mfgDate" to w.mfgDate, "createdAt" to w.createdAt
                 )
@@ -63,20 +79,21 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 warrantyDao.markSynced(w.serialNo)
 
                 currentItem++
-                setProgress(workDataOf("current" to currentItem, "total" to totalItems))
+                setProgress(workDataOf("current" to currentItem, "total" to totalItems, "status" to "Syncing data..."))
             }
 
             Result.success()
         } catch (e: IOException) {
-            // 👇 Network issue pe Retry karega, fail nahi hoga
-            Result.retry()
+            // Network issue
+            if (runAttemptCount < 3) Result.retry() else Result.failure(workDataOf("error" to "Network error. Please check internet."))
         } catch (e: Exception) {
             e.printStackTrace()
-            Result.failure(workDataOf("error" to e.message))
+            // 👇 Yahan hum exact error message bhej rahe hain UI ko
+            Result.failure(workDataOf("error" to (e.message ?: "Unknown Sync Error")))
         }
     }
 
-    // Returns null if any upload fails
+    // Returns null if any upload fails (which triggers a failure in doWork)
     private fun uploadImages(json: String): List<String>? {
         if (json.isBlank() || json == "[]") return emptyList()
         return try {
@@ -84,7 +101,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             val uploadedUrls = mutableListOf<String>()
             for (p in paths) {
                 val url = CloudinaryUploader.upload(applicationContext, p)
-                if (url != null) uploadedUrls.add(url) else return null // Fail hone pe null
+                if (url != null) uploadedUrls.add(url) else return null
             }
             uploadedUrls
         } catch (e: Exception) { null }
