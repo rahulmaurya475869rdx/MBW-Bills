@@ -9,9 +9,6 @@ import android.graphics.Rect
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.Build
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
 import android.view.MotionEvent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -56,6 +53,7 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 import kotlin.math.max
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -105,16 +103,8 @@ fun ScannerScreen(
     val currentIsScanning by rememberUpdatedState(isScanning)
     val currentIsExternalPaused by rememberUpdatedState(isExternalPaused)
 
+    // 👇 Sirf Beep ke liye ToneGenerator (Vibration Removed)
     val toneGen = remember { ToneGenerator(AudioManager.STREAM_MUSIC, 100) }
-    val vibrator = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val vibratorManager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
-            vibratorManager.defaultVibrator
-        } else {
-            @Suppress("DEPRECATION")
-            context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
-        }
-    }
 
     val barcodeScanner = remember {
         BarcodeScannerOptions.Builder()
@@ -122,7 +112,12 @@ fun ScannerScreen(
                 Barcode.FORMAT_CODE_128,
                 Barcode.FORMAT_CODE_39,
                 Barcode.FORMAT_EAN_13,
-                Barcode.FORMAT_QR_CODE
+                Barcode.FORMAT_EAN_8,
+                Barcode.FORMAT_UPC_A,
+                Barcode.FORMAT_UPC_E,
+                Barcode.FORMAT_QR_CODE,
+                Barcode.FORMAT_DATA_MATRIX,
+                Barcode.FORMAT_ITF
             )
             .build().let { BarcodeScanning.getClient(it) }
     }
@@ -152,8 +147,9 @@ fun ScannerScreen(
                         it.setSurfaceProvider(previewView.surfaceProvider)
                     }
                     
+                    // 👇 HIGH RESOLUTION (1080p) for sharp 1D barcodes
                     val imageAnalysis = ImageAnalysis.Builder()
-                        .setTargetResolution(android.util.Size(1280, 720))
+                        .setTargetResolution(android.util.Size(1920, 1080)) 
                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                         .build()
                     imageAnalysisRef = imageAnalysis
@@ -166,7 +162,22 @@ fun ScannerScreen(
                             barcodeScanner.process(image)
                                 .addOnSuccessListener { barcodes ->
                                     if (currentIsScanning && !currentIsExternalPaused) {
-                                        val valid = barcodes.firstOrNull { !it.rawValue.isNullOrBlank() && it.rawValue!!.trim().length > 3 }
+                                        // 👇 Filter: Only accept if barcode is in center (ROI) and length > 5
+                                        val valid = barcodes.firstOrNull { barcode ->
+                                            val raw = barcode.rawValue?.trim() ?: ""
+                                            val box = barcode.boundingBox
+                                            if (raw.length > 5 && box != null) {
+                                                // Check if barcode is near center of the image
+                                                val imageCenterX = imageProxy.width / 2
+                                                val imageCenterY = imageProxy.height / 2
+                                                val boxCenterX = box.centerX()
+                                                val boxCenterY = box.centerY()
+                                                
+                                                val isInCenter = abs(boxCenterX - imageCenterX) < (imageProxy.width * 0.3) &&
+                                                                 abs(boxCenterY - imageCenterY) < (imageProxy.height * 0.3)
+                                                isInCenter
+                                            } else false
+                                        }
                                         
                                         if (valid != null) {
                                             isScanning = false
@@ -204,15 +215,8 @@ fun ScannerScreen(
                                                 }
                                             }
 
-                                            toneGen.startTone(ToneGenerator.TONE_PROP_BEEP, 150)
-                                            if (vibrator.hasVibrator()) {
-                                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                                    vibrator.vibrate(VibrationEffect.createOneShot(300, VibrationEffect.DEFAULT_AMPLITUDE))
-                                                } else {
-                                                    @Suppress("DEPRECATION")
-                                                    vibrator.vibrate(300)
-                                                }
-                                            }
+                                            // 👇 Beep Sound (Professional PIP sound)
+                                            toneGen.startTone(ToneGenerator.TONE_SUP_PIP, 100)
                                         }
                                     }
                                 }
@@ -233,6 +237,20 @@ fun ScannerScreen(
                         cameraControlRef = camera.cameraControl
                         maxZoom = camera.cameraInfo.zoomState.value?.maxZoomRatio ?: 1f
 
+                        // 👇 AUTO FOCUS ON CENTER BOX
+                        previewView.post {
+                            val point = previewView.meteringPointFactory.createPoint(
+                                previewView.width / 2f,
+                                previewView.height / 2f
+                            )
+                            val action = FocusMeteringAction.Builder(
+                                point,
+                                FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE
+                            ).setAutoCancelDuration(3, TimeUnit.SECONDS).build()
+                            camera.cameraControl.startFocusAndMetering(action)
+                        }
+
+                        // Manual Tap to Focus anywhere (optional)
                         previewView.setOnTouchListener { _, event ->
                             if (event.action == MotionEvent.ACTION_UP) {
                                 val point = previewView.meteringPointFactory.createPoint(event.x, event.y)
@@ -444,6 +462,11 @@ private fun Barcode.formatName(): String = when (format) {
     Barcode.FORMAT_CODE_128 -> "CODE_128"
     Barcode.FORMAT_CODE_39 -> "CODE_39"
     Barcode.FORMAT_EAN_13 -> "EAN_13"
+    Barcode.FORMAT_EAN_8 -> "EAN_8"
+    Barcode.FORMAT_UPC_A -> "UPC_A"
+    Barcode.FORMAT_UPC_E -> "UPC_E"
     Barcode.FORMAT_QR_CODE -> "QR_CODE"
+    Barcode.FORMAT_DATA_MATRIX -> "DATA_MATRIX"
+    Barcode.FORMAT_ITF -> "ITF"
     else -> "OTHER (${format})"
 }
