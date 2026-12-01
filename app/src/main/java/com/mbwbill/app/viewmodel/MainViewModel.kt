@@ -12,28 +12,39 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
+// 👇 Data class Progress bar track karne ke liye
+data class RestoreProgress(val current: Int, val total: Int)
+
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val db = AppDatabase.get(app)
     private val repo = CustomerRepository(db.customerDao())
     private val warrantyDao = db.warrantyDao()
 
+    // 👇 Search Query
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery
 
+    // 👇 Customers List (Search ke hisaab se)
     val customers: StateFlow<List<Customer>> = _searchQuery
         .debounce(200)
         .flatMapLatest { repo.search(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    // 👇 Warranty Cards List (Search ke hisaab se)
     val warrantyCards: StateFlow<List<WarrantyCard>> = _searchQuery
         .debounce(200)
         .flatMapLatest { warrantyDao.search(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    // 👇 Search History
     private val prefs = app.getSharedPreferences("search_prefs", Application.MODE_PRIVATE)
     private val _history = MutableStateFlow<List<String>>(emptyList())
     val history: StateFlow<List<String>> = _history
+
+    // 👇 Cloud Restore Progress State
+    private val _restoreProgress = MutableStateFlow<RestoreProgress?>(null)
+    val restoreProgress: StateFlow<RestoreProgress?> = _restoreProgress
 
     init {
         loadHistory()
@@ -81,7 +92,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // 👇 Cloud se bhi delete karo
             try {
                 FirebaseFirestore.getInstance().collection("warranty_cards").document(serialNo).delete().await()
-            } catch (e: Exception) { /* Ignore if offline */ }
+            } catch (e: Exception) { /* Offline ignore */ }
         }
     }
 
@@ -99,7 +110,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun getById(id: Long) = repo.getById(id)
 
-    // 👇 Updated Delete Logic (Cloud se bhi delete karega)
     fun deleteCustomer(id: Long, onDone: () -> Unit) {
         viewModelScope.launch { 
             val c = repo.getById(id)
@@ -108,7 +118,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (c != null) {
                 try {
                     FirebaseFirestore.getInstance().collection("customers").document(c.createdAt.toString()).delete().await()
-                } catch (e: Exception) { /* Ignore if offline */ }
+                } catch (e: Exception) { /* Offline ignore */ }
             }
             onDone()
         }
@@ -133,36 +143,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // 👇 RESTORE FROM CLOUD FUNCTION
     fun restoreFromCloud(onResult: (Boolean, String) -> Unit) {
         viewModelScope.launch {
             try {
+                _restoreProgress.value = RestoreProgress(0, 0) // Start Loading
                 val firestore = FirebaseFirestore.getInstance()
                 
-                // Fetch Customers
-                val customerSnap = firestore.collection("customers").get().await()
-                val cloudCustomers = customerSnap.documents.mapNotNull { doc ->
-                    try {
-                        val c = doc.toObject(Customer::class.java)
-                        c?.copy(synced = true) // Restore karte waqt synced=true kar do
-                    } catch (e: Exception) { null }
-                }
-                for (c in cloudCustomers) { repo.insert(c) }
-
-                // Fetch Warranty Cards
-                val warrantySnap = firestore.collection("warranty_cards").get().await()
-                val cloudWarranty = warrantySnap.documents.mapNotNull { doc ->
-                    try {
-                        val w = doc.toObject(WarrantyCard::class.java)
-                        w?.copy(synced = true)
-                    } catch (e: Exception) { null }
-                }
-                for (w in cloudWarranty) { warrantyDao.insert(w) }
+                val cSnap = firestore.collection("customers").get().await()
+                val wSnap = firestore.collection("warranty_cards").get().await()
+                val total = cSnap.size() + wSnap.size()
                 
+                var current = 0
+                _restoreProgress.value = RestoreProgress(current, total)
+
+                for (doc in cSnap.documents) {
+                    val c = doc.toObject(Customer::class.java)
+                    if (c != null) repo.insert(c.copy(synced = true))
+                    current++
+                    _restoreProgress.value = RestoreProgress(current, total)
+                }
+
+                for (doc in wSnap.documents) {
+                    val w = doc.toObject(WarrantyCard::class.java)
+                    if (w != null) warrantyDao.insert(w.copy(synced = true))
+                    current++
+                    _restoreProgress.value = RestoreProgress(current, total)
+                }
+
                 backupData()
+                _restoreProgress.value = null // Hide Progress
                 onResult(true, "Cloud Data Restored Successfully!")
             } catch (e: Exception) {
-                e.printStackTrace()
+                _restoreProgress.value = null
                 onResult(false, "Restore Failed: ${e.message}")
             }
         }
