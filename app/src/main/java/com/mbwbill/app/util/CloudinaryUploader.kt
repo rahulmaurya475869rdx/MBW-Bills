@@ -2,7 +2,6 @@ package com.mbwbill.app.util
 
 import android.content.Context
 import android.net.Uri
-import android.util.Log
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
@@ -13,47 +12,45 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 object CloudinaryUploader {
-    private const val TAG = "CloudinaryUploader"
-    
-    // 👇 Timeout kam kiya taaki sync jaldi fail ho aur retry kare
     private val client = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .build()
 
-    fun upload(context: Context, uriString: String): String? {
-        return try {
-            val uri = Uri.parse(uriString)
-            val inputStream = context.contentResolver.openInputStream(uri) ?: return null
+    // 👇 Ab ye null nahi bhejega, balki fail hone pe Error (Exception) throw karega
+    fun upload(context: Context, uriString: String): String {
+        val uri = Uri.parse(uriString)
+        // Agar file delete ho gayi hai ya path galat hai
+        val inputStream = context.contentResolver.openInputStream(uri) 
+            ?: throw Exception("Image file not found or permission denied. Path: $uriString")
 
-            val tempFile = File(context.cacheDir, "upload_${System.currentTimeMillis()}.jpg")
-            tempFile.outputStream().use { output -> inputStream.copyTo(output) }
-            inputStream.close()
+        val tempFile = File(context.cacheDir, "upload_${System.currentTimeMillis()}.jpg")
+        tempFile.outputStream().use { output -> inputStream.copyTo(output) }
+        inputStream.close()
 
-            val body = MultipartBody.Builder().setType(MultipartBody.FORM)
-                .addFormDataPart("upload_preset", Config.CLOUDINARY_UPLOAD_PRESET)
-                .addFormDataPart("file", tempFile.name, tempFile.asRequestBody("image/*".toMediaType()))
-                .build()
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addDataPart("upload_preset", Config.CLOUDINARY_UPLOAD_PRESET)
+            .addDataPart("file", tempFile.name, tempFile.asRequestBody("image/*".toMediaType()))
+            .build()
 
-            val req = Request.Builder()
-                .url("https://api.cloudinary.com/v1_1/${Config.CLOUDINARY_CLOUD_NAME}/image/upload")
-                .post(body)
-                .build()
+        val req = Request.Builder()
+            .url("https://api.cloudinary.com/v1_1/${Config.CLOUDINARY_CLOUD_NAME}/image/upload")
+            .post(body)
+            .build()
 
-            client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) {
-                    Log.e(TAG, "Upload failed: ${resp.code} - ${resp.body?.string()}")
-                    tempFile.delete()
-                    return null
-                }
-                val json = JSONObject(resp.body?.string() ?: "")
+        client.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) {
+                val err = resp.body?.string() ?: "Unknown error"
                 tempFile.delete()
-                json.optString("secure_url").ifBlank { null }
+                // Agar Cloudinary pe preset galat hai ya unsigned nahi hai
+                throw Exception("Cloudinary Error ${resp.code}: $err")
             }
-        } catch (e: Exception) {
-            Log.e(TAG, "Upload exception: ${e.message}", e)
-            null
+            val json = JSONObject(resp.body?.string() ?: "")
+            tempFile.delete()
+            val url = json.optString("secure_url")
+            if (url.isBlank()) throw Exception("Cloudinary returned empty URL")
+            return url
         }
     }
 }
