@@ -53,14 +53,14 @@ fun SetupScreen(onFolderSelected: () -> Unit) {
             )
             Spacer(Modifier.height(24.dp))
             Text(
-                text = "Storage Folder Select Karein",
+                text = "Select Storage Folder",
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center
             )
             Spacer(Modifier.height(12.dp))
             Text(
-                text = "Apna SD Card ya Internal Storage me se ek folder select karein. Aapka saara data (Bills, Warranty Images, aur Customer Details) usi folder me safe rahega, chahe app delete ho jaye.",
+                text = "Select a folder from your SD Card or Internal Storage. All your data (Bills, Warranty Images, and Customer Details) will be safe in this folder, even if the app is deleted.",
                 fontSize = 16.sp,
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -70,7 +70,7 @@ fun SetupScreen(onFolderSelected: () -> Unit) {
                 onClick = { folderPickerLauncher.launch(null) },
                 modifier = Modifier.fillMaxWidth().height(52.dp)
             ) {
-                Text("Folder Select Karein", fontSize = 16.sp)
+                Text("Select Folder", fontSize = 16.sp)
             }
         }
     }
