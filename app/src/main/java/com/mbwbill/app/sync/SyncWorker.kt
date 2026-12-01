@@ -10,11 +10,11 @@ import com.google.gson.Gson
 import com.mbwbill.app.data.AppDatabase
 import com.mbwbill.app.util.CloudinaryUploader
 import kotlinx.coroutines.tasks.await
+import java.io.IOException
 
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         return try {
-            // 👇 1. Firebase Auth Check (Anonymous login)
             val auth = FirebaseAuth.getInstance()
             if (auth.currentUser == null) {
                 auth.signInAnonymously().await()
@@ -32,10 +32,15 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             var currentItem = 0
             setProgress(workDataOf("current" to currentItem, "total" to totalItems))
 
-            // 2. Sync Customers
             for (c in unsyncedCustomers) {
-                val billUrls = uploadImages(c.billImages)
+                // 👇 Agar image upload fail hui to sync skip karo, data loss na ho
+                val billUrls = uploadImages(c.billImages) 
                 val warrantyUrls = uploadImages(c.warrantyImages)
+                
+                if (billUrls == null || warrantyUrls == null) {
+                    return Result.retry() // Image upload fail, retry later
+                }
+
                 val data = hashMapOf(
                     "id" to c.id, "name" to c.name, "address" to c.address,
                     "mobile" to c.mobile, "serialNo" to c.serialNo,
@@ -50,7 +55,6 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 setProgress(workDataOf("current" to currentItem, "total" to totalItems))
             }
 
-            // 3. Sync Warranty Cards
             for (w in unsyncedWarranty) {
                 val data = hashMapOf(
                     "serialNo" to w.serialNo, "mfgDate" to w.mfgDate, "createdAt" to w.createdAt
@@ -63,18 +67,26 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             }
 
             Result.success()
+        } catch (e: IOException) {
+            // 👇 Network issue pe Retry karega, fail nahi hoga
+            Result.retry()
         } catch (e: Exception) {
             e.printStackTrace()
-            // 👇 Error message ko WorkManager data mein daalo taaki UI mein dikhe
             Result.failure(workDataOf("error" to e.message))
         }
     }
 
-    private fun uploadImages(json: String): List<String> {
+    // Returns null if any upload fails
+    private fun uploadImages(json: String): List<String>? {
         if (json.isBlank() || json == "[]") return emptyList()
         return try {
             val paths: Array<String> = Gson().fromJson(json, Array<String>::class.java)
-            paths.mapNotNull { p -> CloudinaryUploader.upload(applicationContext, p) }
-        } catch (e: Exception) { emptyList() }
+            val uploadedUrls = mutableListOf<String>()
+            for (p in paths) {
+                val url = CloudinaryUploader.upload(applicationContext, p)
+                if (url != null) uploadedUrls.add(url) else return null // Fail hone pe null
+            }
+            uploadedUrls
+        } catch (e: Exception) { null }
     }
 }
