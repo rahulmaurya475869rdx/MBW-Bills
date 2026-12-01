@@ -64,7 +64,7 @@ fun ScannerScreen(
     onBack: () -> Unit,
     onScanned: (String) -> Unit,
     isContinuousMode: Boolean = false,
-    isExternalPaused: Boolean = false // 👈 Naya parameter
+    isExternalPaused: Boolean = false
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -102,7 +102,6 @@ fun ScannerScreen(
     var mappedRect by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     var croppedImageBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
 
-    // 👇 Pause logic ke liye state
     val currentIsScanning by rememberUpdatedState(isScanning)
     val currentIsExternalPaused by rememberUpdatedState(isExternalPaused)
 
@@ -161,7 +160,6 @@ fun ScannerScreen(
 
                     imageAnalysis.setAnalyzer(cameraExecutor) { imageProxy ->
                         val mediaImage = imageProxy.image
-                        // 👇 Yahan pause check laga diya hai
                         if (mediaImage != null && currentIsScanning && !currentIsExternalPaused) {
                             val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
                             
