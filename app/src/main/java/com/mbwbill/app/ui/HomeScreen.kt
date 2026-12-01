@@ -61,7 +61,6 @@ fun HomeScreen(
     val customers by viewModel.customers.collectAsStateWithLifecycle()
     val warrantyCards by viewModel.warrantyCards.collectAsStateWithLifecycle()
     
-    // Sync & Restore States
     var syncing by remember { mutableStateOf(false) }
     var syncCurrent by remember { mutableIntStateOf(0) }
     var syncTotal by remember { mutableIntStateOf(0) }
@@ -72,7 +71,6 @@ fun HomeScreen(
     
     var selectedWarranty by remember { mutableStateOf<WarrantyCard?>(null) }
 
-    // 👇 WorkManager Progress Observer
     LaunchedEffect(syncRequestId) {
         syncRequestId?.let { id ->
             WorkManager.getInstance(context).getWorkInfoByIdFlow(id).collect { info ->
@@ -179,7 +177,7 @@ fun HomeScreen(
                 value = query,
                 onValueChange = { viewModel.setQuery(it) },
                 modifier = Modifier.fillMaxWidth().padding(12.dp),
-                placeholder = { Text("Naam, mobile ya serial no search karo") },
+                placeholder = { Text("Search by name, mobile or serial no") },
                 leadingIcon = { Icon(Icons.Default.Search, null) },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
@@ -196,7 +194,6 @@ fun HomeScreen(
                 })
             )
 
-            // 👇 GAME STYLE PROGRESS BAR 👇
             if (syncing || restoring) {
                 val current = if (syncing) syncCurrent else restoreProgress?.current ?: 0
                 val total = if (syncing) syncTotal else restoreProgress?.total ?: 0
@@ -251,7 +248,7 @@ fun HomeScreen(
                     contentPadding = PaddingValues(12.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.weight(1f) // 👈 weight(1f) lagaya taaki signature niche dikhe
                 ) {
                     if (warrantyCards.isNotEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -294,6 +291,18 @@ fun HomeScreen(
                     }
                 }
             }
+            
+            // 👇 DEVELOPER TAG
+            if (query.isBlank()) {
+                Spacer(Modifier.weight(1f))
+            }
+            Text(
+                text = "Designed & Developed by Rahul Maurya",
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                textAlign = TextAlign.Center,
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+            )
         }
     }
 
