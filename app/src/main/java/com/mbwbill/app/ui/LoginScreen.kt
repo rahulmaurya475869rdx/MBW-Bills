@@ -19,6 +19,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.firebase.auth.FirebaseAuth
+import java.security.MessageDigest
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -26,12 +27,14 @@ fun LoginScreen(onLoginSuccess: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("login_prefs", Context.MODE_PRIVATE) }
     
+    // Agar pehle se user_id saved hai to prefill karega, warna blank
     var userId by remember { mutableStateOf(prefs.getString("user_id", "") ?: "") }
-    var password by remember { mutableStateOf(prefs.getString("user_pass", "") ?: "") }
+    var password by remember { mutableStateOf("") } // Password prefill NAHI hoga
     var isLoading by remember { mutableStateOf(false) }
 
-    val correctUserId = "20216"
-    val correctPassword = "maurya@20216"
+    // Default fallback credentials (First time login ke liye)
+    val defaultUserId = "20216"
+    val defaultPasswordHash = hashPassword("maurya@20216")
 
     Scaffold { padding ->
         Column(
@@ -68,17 +71,23 @@ fun LoginScreen(onLoginSuccess: () -> Unit) {
 
             Button(
                 onClick = {
-                    if (userId == correctUserId && password == correctPassword) {
+                    val inputHash = hashPassword(password)
+                    val savedUserId = prefs.getString("user_id", defaultUserId) ?: defaultUserId
+                    val savedPasswordHash = prefs.getString("user_pass_hash", defaultPasswordHash) ?: defaultPasswordHash
+
+                    if (userId == savedUserId && inputHash == savedPasswordHash) {
                         isLoading = true
                         
-                        prefs.edit().putString("user_id", userId).putString("user_pass", password).apply()
+                        // Save user ID and Hash (Secure)
+                        prefs.edit()
+                            .putString("user_id", userId)
+                            .putString("user_pass_hash", inputHash)
+                            .apply()
                         
                         FirebaseAuth.getInstance().signInAnonymously()
                             .addOnCompleteListener { task ->
                                 isLoading = false
-                                if (task.isSuccessful) {
-                                    Toast.makeText(context, "Login Successful!", Toast.LENGTH_SHORT).show()
-                                } else {
+                                if (!task.isSuccessful) {
                                     Toast.makeText(context, "Offline Mode: Cloud sync will resume later.", Toast.LENGTH_LONG).show()
                                 }
                                 onLoginSuccess()
@@ -98,4 +107,12 @@ fun LoginScreen(onLoginSuccess: () -> Unit) {
             }
         }
     }
+}
+
+// 👇 SHA-256 Hashing function (Password ko secure banane ke liye)
+fun hashPassword(password: String): String {
+    val bytes = password.toByteArray()
+    val md = MessageDigest.getInstance("SHA-256")
+    val digest = md.digest(bytes)
+    return digest.fold("") { str, it -> str + "%02x".format(it) }
 }
