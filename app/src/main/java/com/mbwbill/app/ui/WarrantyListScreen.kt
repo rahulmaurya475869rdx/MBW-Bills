@@ -42,7 +42,7 @@ fun WarrantyListScreen(
     ) { padding ->
         if (warrantyCards.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                Text("Koi warranty card nahi hai.")
+                Text("No warranty cards found.")
             }
         } else {
             LazyVerticalGrid(
@@ -56,7 +56,7 @@ fun WarrantyListScreen(
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(120.dp) // 👈 Compact height
+                            .height(120.dp)
                             .clickable { 
                                 selectedWarranty = wc 
                                 showDeleteConfirm = false
@@ -79,7 +79,6 @@ fun WarrantyListScreen(
                                     overflow = TextOverflow.Ellipsis, 
                                     fontSize = 13.sp
                                 )
-                                // 👇 Manufacturing Date Show
                                 if (wc.mfgDate.isNotBlank()) {
                                     Spacer(Modifier.height(2.dp))
                                     Text(
@@ -91,7 +90,6 @@ fun WarrantyListScreen(
                                 }
                             }
                             
-                            // Delete Button
                             IconButton(
                                 onClick = { 
                                     selectedWarranty = wc
@@ -108,7 +106,6 @@ fun WarrantyListScreen(
         }
     }
 
-    // Info Popup
     if (selectedWarranty != null && !showDeleteConfirm) {
         AlertDialog(
             onDismissRequest = { selectedWarranty = null },
@@ -129,12 +126,11 @@ fun WarrantyListScreen(
         )
     }
 
-    // Delete Confirm Popup
     if (showDeleteConfirm && selectedWarranty != null) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
             title = { Text("Delete Warranty?") },
-            text = { Text("Kya aap sach me is serial number ko delete karna chahte hain?") },
+            text = { Text("Are you sure you want to delete this serial number?") },
             confirmButton = {
                 Button(
                     onClick = {
