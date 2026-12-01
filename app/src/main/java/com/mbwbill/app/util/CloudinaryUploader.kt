@@ -14,10 +14,12 @@ import java.util.concurrent.TimeUnit
 
 object CloudinaryUploader {
     private const val TAG = "CloudinaryUploader"
+    
+    // 👇 Timeout kam kiya taaki sync jaldi fail ho aur retry kare
     private val client = OkHttpClient.Builder()
-        .connectTimeout(30, TimeUnit.SECONDS)
-        .writeTimeout(60, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
         .build()
 
     fun upload(context: Context, uriString: String): String? {
