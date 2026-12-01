@@ -63,6 +63,25 @@ fun HomeScreen(
     var syncing by remember { mutableStateOf(false) }
     var restoring by remember { mutableStateOf(false) }
     var selectedWarranty by remember { mutableStateOf<WarrantyCard?>(null) }
+    
+    // 👇 Sync WorkManager State Observe karne ke liye
+    var syncRequestId by remember { mutableStateOf<java.util.UUID?>(null) }
+
+    LaunchedEffect(syncRequestId) {
+        syncRequestId?.let { id ->
+            WorkManager.getInstance(context).getWorkInfoByIdFlow(id).collect { info ->
+                if (info != null && info.state.isFinished) {
+                    syncing = false
+                    if (info.state == WorkInfo.State.SUCCEEDED) {
+                        snackbarHostState.showSnackbar("Sync Completed!")
+                        viewModel.backupData()
+                    } else {
+                        snackbarHostState.showSnackbar("Sync Failed! Check your internet or Cloudinary settings.")
+                    }
+                }
+            }
+        }
+    }
 
     BackHandler(enabled = query.isNotBlank()) {
         viewModel.setQuery("")
@@ -116,13 +135,7 @@ fun HomeScreen(
                                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                                 .build()
                             WorkManager.getInstance(context).enqueue(req)
-                            WorkManager.getInstance(context).getWorkInfoByIdLiveData(req.id).observeForever { info ->
-                                if (info != null && info.state.isFinished) { 
-                                    syncing = false
-                                    viewModel.backupData() 
-                                    scope.launch { snackbarHostState.showSnackbar("Sync Completed!") }
-                                }
-                            }
+                            syncRequestId = req.id // 👈 Request ID save karo taaki status observe kar sakein
                         }
                     ) {
                         if (syncing) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -132,7 +145,6 @@ fun HomeScreen(
             )
         },
         bottomBar = {
-            // 👇 BottomAppBar fix kiya gaya hai
             BottomAppBar(
                 containerColor = MaterialTheme.colorScheme.surfaceVariant
             ) {
@@ -297,11 +309,12 @@ fun HomeScreen(
 @Composable
 fun CategoryCard(title: String, count: Int, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Card(
-        modifier = modifier.height(120.dp).clickable { onClick() },
+        // 👇 Height badha kar 140.dp kar di hai taaki text poora dikhe
+        modifier = modifier.height(140.dp).clickable { onClick() },
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
     ) {
         Column(
-            modifier = Modifier.fillMaxSize().padding(16.dp),
+            modifier = Modifier.fillMaxSize().padding(12.dp), // Padding thodi kam ki hai
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
