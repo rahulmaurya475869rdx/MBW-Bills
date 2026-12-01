@@ -39,7 +39,7 @@ fun CustomerListScreen(
     ) { padding ->
         if (customers.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                Text("Koi customer nahi hai.")
+                Text("No customers found.")
             }
         } else {
             LazyVerticalGrid(
@@ -51,7 +51,6 @@ fun CustomerListScreen(
             ) {
                 items(customers, key = { it.id }) { c ->
                     Card(
-                        // 👇 AspectRatio hata kar fix height di hai
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(110.dp)
