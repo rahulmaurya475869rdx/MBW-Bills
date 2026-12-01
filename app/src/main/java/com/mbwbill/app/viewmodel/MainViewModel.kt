@@ -3,7 +3,9 @@ package com.mbwbill.app.viewmodel
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.gson.Gson
 import com.mbwbill.app.data.*
 import com.mbwbill.app.util.StorageManager
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -12,7 +14,6 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
-// 👇 Data class Progress bar track karne ke liye
 data class RestoreProgress(val current: Int, val total: Int)
 
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
@@ -21,28 +22,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = CustomerRepository(db.customerDao())
     private val warrantyDao = db.warrantyDao()
 
-    // 👇 Search Query
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery
 
-    // 👇 Customers List (Search ke hisaab se)
     val customers: StateFlow<List<Customer>> = _searchQuery
         .debounce(200)
         .flatMapLatest { repo.search(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // 👇 Warranty Cards List (Search ke hisaab se)
     val warrantyCards: StateFlow<List<WarrantyCard>> = _searchQuery
         .debounce(200)
         .flatMapLatest { warrantyDao.search(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // 👇 Search History
     private val prefs = app.getSharedPreferences("search_prefs", Application.MODE_PRIVATE)
     private val _history = MutableStateFlow<List<String>>(emptyList())
     val history: StateFlow<List<String>> = _history
 
-    // 👇 Cloud Restore Progress State
     private val _restoreProgress = MutableStateFlow<RestoreProgress?>(null)
     val restoreProgress: StateFlow<RestoreProgress?> = _restoreProgress
 
@@ -85,14 +81,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: Exception) { false }
     }
 
+    // 👇 FIXED: Firebase Auth check ke sath Cloud se delete
     fun deleteWarranty(serialNo: String) {
         viewModelScope.launch {
+            // 1. Pehle local database se delete karo
             warrantyDao.deleteBySerial(serialNo)
             backupData()
-            // 👇 Cloud se bhi delete karo
+            
+            // 2. Phir Cloud se delete karne ki koshish karo
             try {
+                val auth = FirebaseAuth.getInstance()
+                if (auth.currentUser == null) {
+                    auth.signInAnonymously().await() // Agar logged out hai to login karo
+                }
                 FirebaseFirestore.getInstance().collection("warranty_cards").document(serialNo).delete().await()
-            } catch (e: Exception) { /* Offline ignore */ }
+            } catch (e: Exception) {
+                e.printStackTrace() // Agar net nahi hai to ignore karo, local se to delete ho hi gaya
+            }
         }
     }
 
@@ -110,15 +115,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun getById(id: Long) = repo.getById(id)
 
+    // 👇 FIXED: Customer delete karne ka logic
     fun deleteCustomer(id: Long, onDone: () -> Unit) {
         viewModelScope.launch { 
             val c = repo.getById(id)
+            
+            // 1. Local se delete karo
             repo.deleteById(id) 
             backupData()
+            
+            // 2. Cloud se delete karo
             if (c != null) {
                 try {
+                    val auth = FirebaseAuth.getInstance()
+                    if (auth.currentUser == null) {
+                        auth.signInAnonymously().await()
+                    }
                     FirebaseFirestore.getInstance().collection("customers").document(c.createdAt.toString()).delete().await()
-                } catch (e: Exception) { /* Offline ignore */ }
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
             }
             onDone()
         }
@@ -146,8 +162,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun restoreFromCloud(onResult: (Boolean, String) -> Unit) {
         viewModelScope.launch {
             try {
-                _restoreProgress.value = RestoreProgress(0, 0) // Start Loading
+                _restoreProgress.value = RestoreProgress(0, 0)
                 val firestore = FirebaseFirestore.getInstance()
+                val gson = Gson()
                 
                 val cSnap = firestore.collection("customers").get().await()
                 val wSnap = firestore.collection("warranty_cards").get().await()
@@ -157,21 +174,67 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _restoreProgress.value = RestoreProgress(current, total)
 
                 for (doc in cSnap.documents) {
-                    val c = doc.toObject(Customer::class.java)
-                    if (c != null) repo.insert(c.copy(synced = true))
+                    try {
+                        val id = doc.getLong("id") ?: 0L
+                        val name = doc.getString("name") ?: ""
+                        val address = doc.getString("address") ?: ""
+                        val mobile = doc.getString("mobile") ?: ""
+                        val serialNo = doc.getString("serialNo") ?: ""
+                        val dateOfSale = doc.getString("dateOfSale") ?: ""
+                        val dateOfInvoice = doc.getString("dateOfInvoice") ?: ""
+                        val createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis()
+
+                        @Suppress("UNCHECKED_CAST")
+                        val billImagesList = doc.get("billImages") as? List<String> ?: emptyList()
+                        val billImagesJson = gson.toJson(billImagesList)
+
+                        @Suppress("UNCHECKED_CAST")
+                        val warrantyImagesList = doc.get("warrantyImages") as? List<String> ?: emptyList()
+                        val warrantyImagesJson = gson.toJson(warrantyImagesList)
+
+                        val customer = Customer(
+                            id = id,
+                            name = name,
+                            address = address,
+                            mobile = mobile,
+                            serialNo = serialNo,
+                            dateOfSale = dateOfSale,
+                            dateOfInvoice = dateOfInvoice,
+                            billImages = billImagesJson,
+                            warrantyImages = warrantyImagesJson,
+                            synced = true,
+                            createdAt = createdAt
+                        )
+                        repo.insert(customer)
+                    } catch (e: Exception) {
+                        e.printStackTrace()
+                    }
                     current++
                     _restoreProgress.value = RestoreProgress(current, total)
                 }
 
                 for (doc in wSnap.documents) {
-                    val w = doc.toObject(WarrantyCard::class.java)
-                    if (w != null) warrantyDao.insert(w.copy(synced = true))
+                    try {
+                        val serialNo = doc.getString("serialNo") ?: ""
+                        val mfgDate = doc.getString("mfgDate") ?: ""
+                        val createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis()
+                        
+                        val warranty = WarrantyCard(
+                            serialNo = serialNo,
+                            mfgDate = mfgDate,
+                            createdAt = createdAt,
+                            synced = true
+                        )
+                        warrantyDao.insert(warranty)
+                    } catch (e: Exception) {
+                        e.printStackTrace()
+                    }
                     current++
                     _restoreProgress.value = RestoreProgress(current, total)
                 }
 
                 backupData()
-                _restoreProgress.value = null // Hide Progress
+                _restoreProgress.value = null
                 onResult(true, "Cloud Data Restored Successfully!")
             } catch (e: Exception) {
                 _restoreProgress.value = null
