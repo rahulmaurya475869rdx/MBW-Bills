@@ -21,6 +21,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -60,23 +61,33 @@ fun HomeScreen(
     val customers by viewModel.customers.collectAsStateWithLifecycle()
     val warrantyCards by viewModel.warrantyCards.collectAsStateWithLifecycle()
     
+    // Sync & Restore States
     var syncing by remember { mutableStateOf(false) }
-    var restoring by remember { mutableStateOf(false) }
-    var selectedWarranty by remember { mutableStateOf<WarrantyCard?>(null) }
-    
-    // 👇 Sync WorkManager State Observe karne ke liye
+    var syncCurrent by remember { mutableIntStateOf(0) }
+    var syncTotal by remember { mutableIntStateOf(0) }
     var syncRequestId by remember { mutableStateOf<java.util.UUID?>(null) }
+    
+    val restoreProgress by viewModel.restoreProgress.collectAsStateWithLifecycle()
+    var restoring by remember { mutableStateOf(false) }
+    
+    var selectedWarranty by remember { mutableStateOf<WarrantyCard?>(null) }
 
+    // 👇 WorkManager Progress Observer
     LaunchedEffect(syncRequestId) {
         syncRequestId?.let { id ->
             WorkManager.getInstance(context).getWorkInfoByIdFlow(id).collect { info ->
-                if (info != null && info.state.isFinished) {
-                    syncing = false
-                    if (info.state == WorkInfo.State.SUCCEEDED) {
-                        snackbarHostState.showSnackbar("Sync Completed!")
-                        viewModel.backupData()
-                    } else {
-                        snackbarHostState.showSnackbar("Sync Failed! Check your internet or Cloudinary settings.")
+                if (info != null) {
+                    syncCurrent = info.progress.getInt("current", 0)
+                    syncTotal = info.progress.getInt("total", 0)
+                    
+                    if (info.state.isFinished) {
+                        syncing = false
+                        if (info.state == WorkInfo.State.SUCCEEDED) {
+                            snackbarHostState.showSnackbar("Sync Completed Successfully!")
+                            viewModel.backupData()
+                        } else {
+                            snackbarHostState.showSnackbar("Sync Failed! Check internet or Cloudinary settings.")
+                        }
                     }
                 }
             }
@@ -111,7 +122,6 @@ fun HomeScreen(
                         enabled = !restoring,
                         onClick = {
                             restoring = true
-                            scope.launch { snackbarHostState.showSnackbar("Restoring from Cloud...") }
                             viewModel.restoreFromCloud { success, msg ->
                                 restoring = false
                                 scope.launch { snackbarHostState.showSnackbar(msg) }
@@ -130,12 +140,13 @@ fun HomeScreen(
                         enabled = !syncing,
                         onClick = {
                             syncing = true
-                            scope.launch { snackbarHostState.showSnackbar("Uploading to Cloud...") }
+                            syncCurrent = 0
+                            syncTotal = 0
                             val req = OneTimeWorkRequestBuilder<SyncWorker>()
                                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                                 .build()
                             WorkManager.getInstance(context).enqueue(req)
-                            syncRequestId = req.id // 👈 Request ID save karo taaki status observe kar sakein
+                            syncRequestId = req.id
                         }
                     ) {
                         if (syncing) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -145,30 +156,20 @@ fun HomeScreen(
             )
         },
         bottomBar = {
-            BottomAppBar(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant
-            ) {
+            BottomAppBar(containerColor = MaterialTheme.colorScheme.surfaceVariant) {
                 Row(
                     modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    IconButton(onClick = onScan) {
-                        Icon(Icons.Default.QrCodeScanner, contentDescription = "Scan Search")
-                    }
+                    IconButton(onClick = onScan) { Icon(Icons.Default.QrCodeScanner, contentDescription = "Scan") }
                     Button(
                         onClick = onAdd,
                         modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
                         shape = RoundedCornerShape(24.dp)
-                    ) {
-                        Text("Add New Detail", fontWeight = FontWeight.Bold)
-                    }
-                    IconButton(onClick = onOpenHistory) {
-                        Icon(Icons.Default.History, contentDescription = "History")
-                    }
-                    IconButton(onClick = onOpenWarranty) {
-                        Icon(Icons.Default.AddCard, contentDescription = "Warranty Scan")
-                    }
+                    ) { Text("Add New Detail", fontWeight = FontWeight.Bold) }
+                    IconButton(onClick = onOpenHistory) { Icon(Icons.Default.History, contentDescription = "History") }
+                    IconButton(onClick = onOpenWarranty) { Icon(Icons.Default.AddCard, contentDescription = "Warranty") }
                 }
             }
         }
@@ -182,13 +183,9 @@ fun HomeScreen(
                 leadingIcon = { Icon(Icons.Default.Search, null) },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
-                        IconButton(onClick = { viewModel.setQuery("") }) {
-                            Icon(Icons.Default.Clear, contentDescription = "Clear")
-                        }
+                        IconButton(onClick = { viewModel.setQuery("") }) { Icon(Icons.Default.Clear, contentDescription = "Clear") }
                     } else {
-                        IconButton(onClick = onScan) {
-                            Icon(Icons.Default.QrCodeScanner, contentDescription = "Scan")
-                        }
+                        IconButton(onClick = onScan) { Icon(Icons.Default.QrCodeScanner, contentDescription = "Scan") }
                     }
                 },
                 singleLine = true,
@@ -199,25 +196,54 @@ fun HomeScreen(
                 })
             )
 
+            // 👇 GAME STYLE PROGRESS BAR 👇
+            if (syncing || restoring) {
+                val current = if (syncing) syncCurrent else restoreProgress?.current ?: 0
+                val total = if (syncing) syncTotal else restoreProgress?.total ?: 0
+                val progress = if (total > 0) current.toFloat() / total.toFloat() else 0f
+                
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                ) {
+                    Column(Modifier.padding(16.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(
+                                text = if (syncing) "Uploading to Cloud..." else "Downloading from Cloud...",
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Text(
+                                text = "$current / $total",
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            modifier = Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)),
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.2f)
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "${(progress * 100).toInt()}% completed",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.align(Alignment.End)
+                        )
+                    }
+                }
+            }
+
             if (query.isBlank()) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(16.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    CategoryCard(
-                        title = "Customers",
-                        count = customers.size,
-                        icon = Icons.Default.Person,
-                        modifier = Modifier.weight(1f),
-                        onClick = onOpenCustomersList
-                    )
-                    CategoryCard(
-                        title = "Warranty Cards",
-                        count = warrantyCards.size,
-                        icon = Icons.Default.Badge,
-                        modifier = Modifier.weight(1f),
-                        onClick = onOpenWarrantyList
-                    )
+                    CategoryCard("Customers", customers.size, Icons.Default.Person, Modifier.weight(1f), onOpenCustomersList)
+                    CategoryCard("Warranty Cards", warrantyCards.size, Icons.Default.Badge, Modifier.weight(1f), onOpenWarrantyList)
                 }
             } else {
                 LazyVerticalGrid(
@@ -233,18 +259,11 @@ fun HomeScreen(
                         }
                         items(warrantyCards, key = { it.serialNo }) { wc ->
                             Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(120.dp)
-                                    .clickable { selectedWarranty = wc },
+                                modifier = Modifier.fillMaxWidth().height(120.dp).clickable { selectedWarranty = wc },
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
                             ) {
-                                Column(
-                                    modifier = Modifier.fillMaxSize().padding(12.dp),
-                                    verticalArrangement = Arrangement.Center,
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Icon(Icons.Default.Badge, contentDescription = null, modifier = Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                                Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Icon(Icons.Default.Badge, null, modifier = Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
                                     Spacer(Modifier.height(4.dp))
                                     Text(wc.serialNo, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
                                     if (wc.mfgDate.isNotBlank()) {
@@ -262,17 +281,10 @@ fun HomeScreen(
                         }
                         items(customers, key = { it.id }) { c ->
                             Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(110.dp)
-                                    .clickable { onOpen(c.id) },
+                                modifier = Modifier.fillMaxWidth().height(110.dp).clickable { onOpen(c.id) },
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                             ) {
-                                Column(
-                                    modifier = Modifier.fillMaxSize().padding(12.dp),
-                                    verticalArrangement = Arrangement.Center,
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
+                                Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(c.name, fontWeight = FontWeight.Bold, fontSize = 14.sp, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Spacer(Modifier.height(4.dp))
                                     Text("📱 ${c.mobile}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -309,12 +321,11 @@ fun HomeScreen(
 @Composable
 fun CategoryCard(title: String, count: Int, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Card(
-        // 👇 Height badha kar 140.dp kar di hai taaki text poora dikhe
         modifier = modifier.height(140.dp).clickable { onClick() },
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
     ) {
         Column(
-            modifier = Modifier.fillMaxSize().padding(12.dp), // Padding thodi kam ki hai
+            modifier = Modifier.fillMaxSize().padding(12.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
