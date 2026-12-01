@@ -18,10 +18,8 @@ object CloudinaryUploader {
         .readTimeout(30, TimeUnit.SECONDS)
         .build()
 
-    // 👇 Ab ye null nahi bhejega, balki fail hone pe Error (Exception) throw karega
     fun upload(context: Context, uriString: String): String {
         val uri = Uri.parse(uriString)
-        // Agar file delete ho gayi hai ya path galat hai
         val inputStream = context.contentResolver.openInputStream(uri) 
             ?: throw Exception("Image file not found or permission denied. Path: $uriString")
 
@@ -29,9 +27,10 @@ object CloudinaryUploader {
         tempFile.outputStream().use { output -> inputStream.copyTo(output) }
         inputStream.close()
 
+        // 👇 Yahan addDataPart ki jagah addFormDataPart kar diya hai
         val body = MultipartBody.Builder().setType(MultipartBody.FORM)
-            .addDataPart("upload_preset", Config.CLOUDINARY_UPLOAD_PRESET)
-            .addDataPart("file", tempFile.name, tempFile.asRequestBody("image/*".toMediaType()))
+            .addFormDataPart("upload_preset", Config.CLOUDINARY_UPLOAD_PRESET)
+            .addFormDataPart("file", tempFile.name, tempFile.asRequestBody("image/*".toMediaType()))
             .build()
 
         val req = Request.Builder()
@@ -43,7 +42,6 @@ object CloudinaryUploader {
             if (!resp.isSuccessful) {
                 val err = resp.body?.string() ?: "Unknown error"
                 tempFile.delete()
-                // Agar Cloudinary pe preset galat hai ya unsigned nahi hai
                 throw Exception("Cloudinary Error ${resp.code}: $err")
             }
             val json = JSONObject(resp.body?.string() ?: "")
