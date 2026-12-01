@@ -15,7 +15,6 @@ import java.io.IOException
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         return try {
-            // 👇 1. Auth Check
             setProgress(workDataOf("current" to 0, "total" to 0, "status" to "Authenticating..."))
             val auth = FirebaseAuth.getInstance()
             if (auth.currentUser == null) {
@@ -31,7 +30,6 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             val unsyncedWarranty = warrantyDao.getUnsynced()
             val totalItems = unsyncedCustomers.size + unsyncedWarranty.size
 
-            // Agar sync karne ke liye kuch nahi hai
             if (totalItems == 0) {
                 setProgress(workDataOf("current" to 0, "total" to 0, "status" to "Everything is up to date!"))
                 return Result.success()
@@ -40,19 +38,15 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             var currentItem = 0
             setProgress(workDataOf("current" to currentItem, "total" to totalItems, "status" to "Syncing data..."))
 
-            // 👇 2. Sync Customers
+            // 👇 1. Sync Customers (Yahan Image Upload hota hai)
             for (c in unsyncedCustomers) {
                 setProgress(workDataOf("current" to currentItem, "total" to totalItems, "status" to "Uploading images for ${c.name}..."))
                 
-                // Agar image fail hui to exception throw hoga (null return karega)
+                // Agar image fail hui to yahan Exception aayega aur direct catch block me jayega
                 val billUrls = uploadImages(c.billImages) 
                 val warrantyUrls = uploadImages(c.warrantyImages)
-                
-                if (billUrls == null || warrantyUrls == null) {
-                    throw Exception("Image upload failed. Check internet.")
-                }
 
-                setProgress(workDataOf("current" to currentItem, "total" to totalItems, "status" to "Saving ${c.name} to database..."))
+                setProgress(workDataOf("current" to currentItem, "total" to totalItems, "status" to "Saving ${c.name}..."))
 
                 val data = hashMapOf(
                     "id" to c.id, "name" to c.name, "address" to c.address,
@@ -68,10 +62,9 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 setProgress(workDataOf("current" to currentItem, "total" to totalItems, "status" to "Syncing data..."))
             }
 
-            // 👇 3. Sync Warranty Cards
+            // 👇 2. Sync Warranty
             for (w in unsyncedWarranty) {
                 setProgress(workDataOf("current" to currentItem, "total" to totalItems, "status" to "Syncing Warranty Card..."))
-                
                 val data = hashMapOf(
                     "serialNo" to w.serialNo, "mfgDate" to w.mfgDate, "createdAt" to w.createdAt
                 )
@@ -84,8 +77,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
             Result.success()
         } catch (e: IOException) {
-            // Network issue
-            if (runAttemptCount < 3) Result.retry() else Result.failure(workDataOf("error" to "Network error. Please check internet."))
+            if (runAttemptCount < 3) Result.retry() else Result.failure(workDataOf("error" to "Network error. Check internet."))
         } catch (e: Exception) {
             e.printStackTrace()
             // 👇 Yahan hum exact error message bhej rahe hain UI ko
@@ -93,17 +85,14 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         }
     }
 
-    // Returns null if any upload fails (which triggers a failure in doWork)
-    private fun uploadImages(json: String): List<String>? {
+    private fun uploadImages(json: String): List<String> {
         if (json.isBlank() || json == "[]") return emptyList()
-        return try {
-            val paths: Array<String> = Gson().fromJson(json, Array<String>::class.java)
-            val uploadedUrls = mutableListOf<String>()
-            for (p in paths) {
-                val url = CloudinaryUploader.upload(applicationContext, p)
-                if (url != null) uploadedUrls.add(url) else return null
-            }
-            uploadedUrls
-        } catch (e: Exception) { null }
+        val paths: Array<String> = Gson().fromJson(json, Array<String>::class.java)
+        val uploadedUrls = mutableListOf<String>()
+        for (p in paths) {
+            if (p.isBlank()) continue // Agar koi khali path hai toh skip karo
+            uploadedUrls.add(CloudinaryUploader.upload(applicationContext, p)) // Agar fail hua toh Exception aayega
+        }
+        return uploadedUrls
     }
 }
