@@ -46,7 +46,7 @@ fun HistoryScreen(
     ) { padding ->
         if (history.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                Text("Koi history nahi hai.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("No search history found.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else {
             LazyColumn(modifier = Modifier.padding(padding).fillMaxSize()) {
