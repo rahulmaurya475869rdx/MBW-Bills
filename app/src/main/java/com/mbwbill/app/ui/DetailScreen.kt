@@ -70,7 +70,7 @@ fun DetailScreen(
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
             ) {
-                InfoRow("Naam", c.name)
+                InfoRow("Name", c.name)
                 InfoRow("Mobile", c.mobile)
                 InfoRow("Address", c.address)
                 InfoRow("Serial No", c.serialNo) 
@@ -88,10 +88,9 @@ fun DetailScreen(
                 AlertDialog(
                     onDismissRequest = { confirmDelete = false },
                     title = { Text("Delete?") },
-                    text = { Text("Ye customer ka data app aur cloud dono se delete ho jayega.") },
+                    text = { Text("This customer's data will be deleted from both the app and the cloud.") },
                     confirmButton = {
                         TextButton(onClick = {
-                            // 👇 Yahan naya delete logic use kiya hai
                             viewModel.deleteCustomer(customerId) {
                                 confirmDelete = false
                                 onBack()
@@ -108,7 +107,6 @@ fun DetailScreen(
         }
     }
 
-    // Image Viewer with Zoom
     if (fullScreenImage != null) {
         var scale by remember { mutableStateOf(1f) }
         var offset by remember { mutableStateOf(Offset.Zero) }
