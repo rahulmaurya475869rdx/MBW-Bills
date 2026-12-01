@@ -29,13 +29,11 @@ fun WarrantyScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    // 👇 rememberSaveable ka use kiya taaki process kill par bhi year yaad rahe
     var selectedYear by rememberSaveable { mutableStateOf("") }
     var scannedSerial by remember { mutableStateOf<String?>(null) }
     var showMonthDialog by remember { mutableStateOf(false) }
 
     if (selectedYear.isEmpty()) {
-        // Step 1: Year Selection (Sirf tab dikhega jab year select nahi hoga)
         Scaffold(
             topBar = {
                 TopAppBar(
@@ -48,9 +46,12 @@ fun WarrantyScreen(
                 modifier = Modifier.padding(padding).fillMaxSize().padding(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text("Kripya Manufacturing Year select karein", fontSize = 16.sp)
+                Text("Please select Manufacturing Year", fontSize = 16.sp)
                 Spacer(Modifier.height(24.dp))
-                val years = listOf("2022", "2023", "2024", "2025", "2026")
+                
+                // 👇 Unlimited Years (2000 to 2050)
+                val years = (2000..2050).map { it.toString() }.reversed()
+                
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -70,19 +71,17 @@ fun WarrantyScreen(
             }
         }
     } else {
-        // Step 2: Scanner aur Month Dialog
         Box(Modifier.fillMaxSize()) {
             ScannerScreen(
                 onBack = onBack,
                 isContinuousMode = true,
-                isExternalPaused = showMonthDialog, // Dialog khula ho to camera pause rahe
+                isExternalPaused = showMonthDialog,
                 onScanned = { serial ->
                     scannedSerial = serial
-                    showMonthDialog = true // Scan hote hi Month dialog kholo
+                    showMonthDialog = true
                 }
             )
 
-            // Month Selection Dialog
             if (showMonthDialog && scannedSerial != null) {
                 val months = listOf("01-Jan", "02-Feb", "03-Mar", "04-Apr", "05-May", "06-Jun", "07-Jul", "08-Aug", "09-Sep", "10-Oct", "11-Nov", "12-Dec")
                 AlertDialog(
@@ -99,11 +98,10 @@ fun WarrantyScreen(
                                             if (success) {
                                                 Toast.makeText(context, "Saved: $scannedSerial ($mfgDate)", Toast.LENGTH_SHORT).show()
                                             } else {
-                                                Toast.makeText(context, "Ye Serial pehle se save hai!", Toast.LENGTH_SHORT).show()
+                                                Toast.makeText(context, "This serial number is already saved!", Toast.LENGTH_SHORT).show()
                                             }
                                         }
                                         showMonthDialog = false
-                                        // 👇 Year reset NAHI kar rahe, taaki agla scan isi year me ho
                                     },
                                     modifier = Modifier.fillMaxWidth().height(40.dp),
                                     contentPadding = PaddingValues(0.dp)
