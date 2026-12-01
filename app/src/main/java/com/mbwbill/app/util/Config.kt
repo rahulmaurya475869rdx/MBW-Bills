@@ -1,9 +1,9 @@
 package com.mbwbill.app.util
 
 object Config {
-    // 👇 Yahan 'n' do baar hai (bnibonnb) - ye tumhare Cloudinary Dashboard ke hisaab se sahi kiya gaya hai
+    // Cloud Name sahi hai
     const val CLOUDINARY_CLOUD_NAME = "bnibonnb"
     
-    // 👇 Tumhara Unsigned Upload Preset
-    const val CLOUDINARY_UPLOAD_PRESET = "Mbw_bill_uploads"
+    // 👇 Dashboard ke exact hisaab se naam (Spaces aur 'updates' ke sath)
+    const val CLOUDINARY_UPLOAD_PRESET = "Mbw_bill _ updates" 
 }
