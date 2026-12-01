@@ -14,10 +14,6 @@ interface CustomerDao {
     @Query("SELECT * FROM customers WHERE id = :id")
     suspend fun getById(id: Long): Customer?
 
-    // 👇 Naya function duplicate check ke liye
-    @Query("SELECT * FROM customers WHERE serialNo LIKE '%' || :serial || '%' LIMIT 1")
-    suspend fun getBySerial(serial: String): Customer?
-
     @Query("SELECT * FROM customers WHERE synced = 0")
     suspend fun getUnsynced(): List<Customer>
 
