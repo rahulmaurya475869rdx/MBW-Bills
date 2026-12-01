@@ -1,98 +1,54 @@
-package com.mbwbill.app.sync
+package com.mbwbill.app.util
 
 import android.content.Context
-import androidx.work.CoroutineWorker
-import androidx.work.WorkerParameters
-import androidx.work.workDataOf
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FirebaseFirestore
-import com.google.gson.Gson
-import com.mbwbill.app.data.AppDatabase
-import com.mbwbill.app.util.CloudinaryUploader
-import kotlinx.coroutines.tasks.await
-import java.io.IOException
+import android.net.Uri
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.asRequestBody
+import org.json.JSONObject
+import java.io.File
+import java.util.concurrent.TimeUnit
 
-class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result {
-        return try {
-            setProgress(workDataOf("current" to 0, "total" to 0, "status" to "Authenticating..."))
-            val auth = FirebaseAuth.getInstance()
-            if (auth.currentUser == null) {
-                auth.signInAnonymously().await()
+object CloudinaryUploader {
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .build()
+
+    fun upload(context: Context, uriString: String): String {
+        val uri = Uri.parse(uriString)
+        val inputStream = context.contentResolver.openInputStream(uri) 
+            ?: throw Exception("Image file not found or permission denied. Path: $uriString")
+
+        val tempFile = File(context.cacheDir, "upload_${System.currentTimeMillis()}.jpg")
+        tempFile.outputStream().use { output -> inputStream.copyTo(output) }
+        inputStream.close()
+
+        // 👇 Yahan addDataPart ki jagah addFormDataPart kar diya hai
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("upload_preset", Config.CLOUDINARY_UPLOAD_PRESET)
+            .addFormDataPart("file", tempFile.name, tempFile.asRequestBody("image/*".toMediaType()))
+            .build()
+
+        val req = Request.Builder()
+            .url("https://api.cloudinary.com/v1_1/${Config.CLOUDINARY_CLOUD_NAME}/image/upload")
+            .post(body)
+            .build()
+
+        client.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) {
+                val err = resp.body?.string() ?: "Unknown error"
+                tempFile.delete()
+                throw Exception("Cloudinary Error ${resp.code}: $err")
             }
-
-            val db = AppDatabase.get(applicationContext)
-            val customerDao = db.customerDao()
-            val warrantyDao = db.warrantyDao()
-            val firestore = FirebaseFirestore.getInstance()
-
-            val unsyncedCustomers = customerDao.getUnsynced()
-            val unsyncedWarranty = warrantyDao.getUnsynced()
-            val totalItems = unsyncedCustomers.size + unsyncedWarranty.size
-
-            if (totalItems == 0) {
-                setProgress(workDataOf("current" to 0, "total" to 0, "status" to "Everything is up to date!"))
-                return Result.success()
-            }
-
-            var currentItem = 0
-            setProgress(workDataOf("current" to currentItem, "total" to totalItems, "status" to "Syncing data..."))
-
-            // 👇 1. Sync Customers (Yahan Image Upload hota hai)
-            for (c in unsyncedCustomers) {
-                setProgress(workDataOf("current" to currentItem, "total" to totalItems, "status" to "Uploading images for ${c.name}..."))
-                
-                // Agar image fail hui to yahan Exception aayega aur direct catch block me jayega
-                val billUrls = uploadImages(c.billImages) 
-                val warrantyUrls = uploadImages(c.warrantyImages)
-
-                setProgress(workDataOf("current" to currentItem, "total" to totalItems, "status" to "Saving ${c.name}..."))
-
-                val data = hashMapOf(
-                    "id" to c.id, "name" to c.name, "address" to c.address,
-                    "mobile" to c.mobile, "serialNo" to c.serialNo,
-                    "dateOfSale" to c.dateOfSale, "dateOfInvoice" to c.dateOfInvoice,
-                    "billImages" to billUrls, "warrantyImages" to warrantyUrls,
-                    "createdAt" to c.createdAt
-                )
-                firestore.collection("customers").document(c.createdAt.toString()).set(data).await()
-                customerDao.markSynced(c.id)
-
-                currentItem++
-                setProgress(workDataOf("current" to currentItem, "total" to totalItems, "status" to "Syncing data..."))
-            }
-
-            // 👇 2. Sync Warranty
-            for (w in unsyncedWarranty) {
-                setProgress(workDataOf("current" to currentItem, "total" to totalItems, "status" to "Syncing Warranty Card..."))
-                val data = hashMapOf(
-                    "serialNo" to w.serialNo, "mfgDate" to w.mfgDate, "createdAt" to w.createdAt
-                )
-                firestore.collection("warranty_cards").document(w.serialNo).set(data).await()
-                warrantyDao.markSynced(w.serialNo)
-
-                currentItem++
-                setProgress(workDataOf("current" to currentItem, "total" to totalItems, "status" to "Syncing data..."))
-            }
-
-            Result.success()
-        } catch (e: IOException) {
-            if (runAttemptCount < 3) Result.retry() else Result.failure(workDataOf("error" to "Network error. Check internet."))
-        } catch (e: Exception) {
-            e.printStackTrace()
-            // 👇 Yahan hum exact error message bhej rahe hain UI ko
-            Result.failure(workDataOf("error" to (e.message ?: "Unknown Sync Error")))
+            val json = JSONObject(resp.body?.string() ?: "")
+            tempFile.delete()
+            val url = json.optString("secure_url")
+            if (url.isBlank()) throw Exception("Cloudinary returned empty URL")
+            return url
         }
-    }
-
-    private fun uploadImages(json: String): List<String> {
-        if (json.isBlank() || json == "[]") return emptyList()
-        val paths: Array<String> = Gson().fromJson(json, Array<String>::class.java)
-        val uploadedUrls = mutableListOf<String>()
-        for (p in paths) {
-            if (p.isBlank()) continue // Agar koi khali path hai toh skip karo
-            uploadedUrls.add(CloudinaryUploader.upload(applicationContext, p)) // Agar fail hua toh Exception aayega
-        }
-        return uploadedUrls
     }
 }
