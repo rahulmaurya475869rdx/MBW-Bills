@@ -26,12 +26,10 @@ fun LoginScreen(onLoginSuccess: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("login_prefs", Context.MODE_PRIVATE) }
     
-    // 👇 Pehli baar khali rahega, agar sahi login hua to agli baar autofill hoga
     var userId by remember { mutableStateOf(prefs.getString("user_id", "") ?: "") }
     var password by remember { mutableStateOf(prefs.getString("user_pass", "") ?: "") }
     var isLoading by remember { mutableStateOf(false) }
 
-    // 👇 Asli ID aur Password (Jo sirf aap jaante ho)
     val correctUserId = "20216"
     val correctPassword = "maurya@20216"
 
@@ -48,7 +46,7 @@ fun LoginScreen(onLoginSuccess: () -> Unit) {
                 value = userId,
                 onValueChange = { userId = it },
                 label = { Text("User ID") },
-                placeholder = { Text("Enter User ID") }, // Hint for new user
+                placeholder = { Text("Enter User ID") },
                 leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
@@ -59,7 +57,7 @@ fun LoginScreen(onLoginSuccess: () -> Unit) {
                 value = password,
                 onValueChange = { password = it },
                 label = { Text("Password") },
-                placeholder = { Text("Enter Password") }, // Hint for new user
+                placeholder = { Text("Enter Password") },
                 leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
@@ -73,10 +71,8 @@ fun LoginScreen(onLoginSuccess: () -> Unit) {
                     if (userId == correctUserId && password == correctPassword) {
                         isLoading = true
                         
-                        // 👇 Login sahi hote hi ID-Password save karo
                         prefs.edit().putString("user_id", userId).putString("user_pass", password).apply()
                         
-                        // Firebase Auth (Background me)
                         FirebaseAuth.getInstance().signInAnonymously()
                             .addOnCompleteListener { task ->
                                 isLoading = false
@@ -88,7 +84,7 @@ fun LoginScreen(onLoginSuccess: () -> Unit) {
                                 onLoginSuccess()
                             }
                     } else {
-                        Toast.makeText(context, "Galat User ID ya Password!", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "Incorrect User ID or Password!", Toast.LENGTH_SHORT).show()
                     }
                 },
                 modifier = Modifier.fillMaxWidth().height(52.dp),
