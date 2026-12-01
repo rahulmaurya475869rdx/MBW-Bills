@@ -64,7 +64,7 @@ fun HomeScreen(
     var syncing by remember { mutableStateOf(false) }
     var syncCurrent by remember { mutableIntStateOf(0) }
     var syncTotal by remember { mutableIntStateOf(0) }
-    var syncStatus by remember { mutableStateOf("Connecting to Cloud...") }
+    var syncStatus by remember { mutableStateOf("Connecting...") }
     var syncRequestId by remember { mutableStateOf<java.util.UUID?>(null) }
     
     val restoreProgress by viewModel.restoreProgress.collectAsStateWithLifecycle()
@@ -87,7 +87,7 @@ fun HomeScreen(
                             snackbarHostState.showSnackbar("Sync Completed Successfully!")
                             viewModel.backupData()
                         } else {
-                            // 👇 Agar fail hua toh exact error message dikhayega
+                            // 👇 Exact Cloudinary ya Network Error yahan dikhega
                             val errorMsg = info.outputData.getString("error") ?: "Sync Failed! Check internet."
                             snackbarHostState.showSnackbar(errorMsg)
                         }
@@ -138,8 +138,8 @@ fun HomeScreen(
                         onClick = {
                             syncing = true
                             syncCurrent = 0
-                            syncTotal = 1 // Fake 1 taaki UI turant "0 / 1" dikhaye aur 0/0 na lage
-                            syncStatus = "Starting Sync..."
+                            syncTotal = 1 // Fake 1 taaki UI turant "0 / 1" dikhaye
+                            syncStatus = "Starting..."
                             val req = OneTimeWorkRequestBuilder<SyncWorker>()
                                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                                 .build()
@@ -245,9 +245,9 @@ fun HomeScreen(
                 }
             } else {
                 if (customers.isEmpty() && warrantyCards.isEmpty()) {
-                    // 👇 Yahan No Records Found ka text aayega (jab tu bolega tab add karenge)
+                    // 👇 NO RECORDS FOUND MESSAGE
                     Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                         Text("Searching...", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("No Records Found for \"$query\"", fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 } else {
                     LazyVerticalGrid(
