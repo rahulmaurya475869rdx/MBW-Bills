@@ -2,6 +2,7 @@ package com.mbwbill.app.util
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
@@ -12,6 +13,7 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 object CloudinaryUploader {
+    private const val TAG = "CloudinaryUploader"
     private val client = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)
@@ -22,25 +24,24 @@ object CloudinaryUploader {
         return try {
             val uri = Uri.parse(uriString)
             val inputStream = context.contentResolver.openInputStream(uri) ?: return null
-            
+
             val tempFile = File(context.cacheDir, "upload_${System.currentTimeMillis()}.jpg")
-            tempFile.outputStream().use { output ->
-                inputStream.copyTo(output)
-            }
+            tempFile.outputStream().use { output -> inputStream.copyTo(output) }
             inputStream.close()
 
             val body = MultipartBody.Builder().setType(MultipartBody.FORM)
                 .addFormDataPart("upload_preset", Config.CLOUDINARY_UPLOAD_PRESET)
                 .addFormDataPart("file", tempFile.name, tempFile.asRequestBody("image/*".toMediaType()))
                 .build()
-                
+
             val req = Request.Builder()
                 .url("https://api.cloudinary.com/v1_1/${Config.CLOUDINARY_CLOUD_NAME}/image/upload")
                 .post(body)
                 .build()
-                
+
             client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) {
+                    Log.e(TAG, "Upload failed: ${resp.code} - ${resp.body?.string()}")
                     tempFile.delete()
                     return null
                 }
@@ -48,9 +49,9 @@ object CloudinaryUploader {
                 tempFile.delete()
                 json.optString("secure_url").ifBlank { null }
             }
-        } catch (e: Exception) { 
-            e.printStackTrace()
-            null 
+        } catch (e: Exception) {
+            Log.e(TAG, "Upload exception: ${e.message}", e)
+            null
         }
     }
 }
