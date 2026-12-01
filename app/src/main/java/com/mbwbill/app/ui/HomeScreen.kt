@@ -64,14 +64,13 @@ fun HomeScreen(
     var syncing by remember { mutableStateOf(false) }
     var syncCurrent by remember { mutableIntStateOf(0) }
     var syncTotal by remember { mutableIntStateOf(0) }
+    var syncStatus by remember { mutableStateOf("Connecting to Cloud...") }
     var syncRequestId by remember { mutableStateOf<java.util.UUID?>(null) }
     
     val restoreProgress by viewModel.restoreProgress.collectAsStateWithLifecycle()
     var restoring by remember { mutableStateOf(false) }
     
     var selectedWarranty by remember { mutableStateOf<WarrantyCard?>(null) }
-    
-    // 👇 Restore Dialog ke liye state
     var showRestoreConfirm by remember { mutableStateOf(false) }
 
     LaunchedEffect(syncRequestId) {
@@ -80,6 +79,7 @@ fun HomeScreen(
                 if (info != null) {
                     syncCurrent = info.progress.getInt("current", 0)
                     syncTotal = info.progress.getInt("total", 0)
+                    syncStatus = info.progress.getString("status") ?: "Syncing..."
                     
                     if (info.state.isFinished) {
                         syncing = false
@@ -87,7 +87,9 @@ fun HomeScreen(
                             snackbarHostState.showSnackbar("Sync Completed Successfully!")
                             viewModel.backupData()
                         } else {
-                            snackbarHostState.showSnackbar("Sync Failed! Check internet or Cloudinary settings.")
+                            // 👇 Agar fail hua toh exact error message dikhayega
+                            val errorMsg = info.outputData.getString("error") ?: "Sync Failed! Check internet."
+                            snackbarHostState.showSnackbar(errorMsg)
                         }
                     }
                 }
@@ -120,8 +122,8 @@ fun HomeScreen(
                 title = { Text("MBW Bill", fontWeight = FontWeight.Bold) },
                 actions = {
                     IconButton(
-                        enabled = !restoring,
-                        onClick = { showRestoreConfirm = true } // 👈 Dialog open karega
+                        enabled = !restoring && !syncing,
+                        onClick = { showRestoreConfirm = true }
                     ) {
                         if (restoring) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                         else Icon(Icons.Default.CloudDownload, contentDescription = "Restore Cloud")
@@ -132,11 +134,12 @@ fun HomeScreen(
                     }
                     
                     IconButton(
-                        enabled = !syncing,
+                        enabled = !syncing && !restoring,
                         onClick = {
                             syncing = true
                             syncCurrent = 0
-                            syncTotal = 0
+                            syncTotal = 1 // Fake 1 taaki UI turant "0 / 1" dikhaye aur 0/0 na lage
+                            syncStatus = "Starting Sync..."
                             val req = OneTimeWorkRequestBuilder<SyncWorker>()
                                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                                 .build()
@@ -191,6 +194,7 @@ fun HomeScreen(
                 })
             )
 
+            // 👇 SYNC PROGRESS CARD
             if (syncing || restoring) {
                 val current = if (syncing) syncCurrent else restoreProgress?.current ?: 0
                 val total = if (syncing) syncTotal else restoreProgress?.total ?: 0
@@ -203,7 +207,7 @@ fun HomeScreen(
                     Column(Modifier.padding(16.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(
-                                text = if (syncing) "Uploading to Cloud..." else "Downloading from Cloud...",
+                                text = if (syncing) syncStatus else "Downloading from Cloud...",
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
@@ -240,48 +244,55 @@ fun HomeScreen(
                     CategoryCard("Warranty Cards", warrantyCards.size, Icons.Default.Badge, Modifier.weight(1f), onOpenWarrantyList)
                 }
             } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
-                    contentPadding = PaddingValues(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    if (warrantyCards.isNotEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            Text("Warranty Cards", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(vertical = 4.dp))
-                        }
-                        items(warrantyCards, key = { it.serialNo }) { wc ->
-                            Card(
-                                modifier = Modifier.fillMaxWidth().height(120.dp).clickable { selectedWarranty = wc },
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
-                            ) {
-                                Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Icon(Icons.Default.Badge, null, modifier = Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(wc.serialNo, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
-                                    if (wc.mfgDate.isNotBlank()) {
-                                        Spacer(Modifier.height(2.dp))
-                                        Text("Mfg: ${wc.mfgDate}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSecondaryContainer, fontWeight = FontWeight.Medium)
+                if (customers.isEmpty() && warrantyCards.isEmpty()) {
+                    // 👇 Yahan No Records Found ka text aayega (jab tu bolega tab add karenge)
+                    Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                         Text("Searching...", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                } else {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        contentPadding = PaddingValues(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        if (warrantyCards.isNotEmpty()) {
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                Text("Warranty Cards", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(vertical = 4.dp))
+                            }
+                            items(warrantyCards, key = { it.serialNo }) { wc ->
+                                Card(
+                                    modifier = Modifier.fillMaxWidth().height(120.dp).clickable { selectedWarranty = wc },
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+                                ) {
+                                    Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Icon(Icons.Default.Badge, null, modifier = Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(wc.serialNo, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
+                                        if (wc.mfgDate.isNotBlank()) {
+                                            Spacer(Modifier.height(2.dp))
+                                            Text("Mfg: ${wc.mfgDate}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSecondaryContainer, fontWeight = FontWeight.Medium)
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
 
-                    if (customers.isNotEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            Text("Customers", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(vertical = 4.dp))
-                        }
-                        items(customers, key = { it.id }) { c ->
-                            Card(
-                                modifier = Modifier.fillMaxWidth().height(110.dp).clickable { onOpen(c.id) },
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-                            ) {
-                                Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(c.name, fontWeight = FontWeight.Bold, fontSize = 14.sp, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Spacer(Modifier.height(4.dp))
-                                    Text("📱 ${c.mobile}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (customers.isNotEmpty()) {
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                Text("Customers", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(vertical = 4.dp))
+                            }
+                            items(customers, key = { it.id }) { c ->
+                                Card(
+                                    modifier = Modifier.fillMaxWidth().height(110.dp).clickable { onOpen(c.id) },
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                                ) {
+                                    Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text(c.name, fontWeight = FontWeight.Bold, fontSize = 14.sp, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Spacer(Modifier.height(4.dp))
+                                        Text("📱 ${c.mobile}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
                                 }
                             }
                         }
@@ -302,7 +313,6 @@ fun HomeScreen(
         }
     }
 
-    // 👇 Warranty Detail Dialog
     if (selectedWarranty != null) {
         AlertDialog(
             onDismissRequest = { selectedWarranty = null },
@@ -323,7 +333,6 @@ fun HomeScreen(
         )
     }
 
-    // 👇 RESTORE CONFIRMATION DIALOG
     if (showRestoreConfirm) {
         AlertDialog(
             onDismissRequest = { showRestoreConfirm = false },
