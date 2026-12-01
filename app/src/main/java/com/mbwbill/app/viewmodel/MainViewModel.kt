@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.gson.Gson
 import com.mbwbill.app.data.*
 import com.mbwbill.app.util.StorageManager
@@ -69,7 +70,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     suspend fun findCustomerBySerial(serial: String): Customer? {
-        return repo.getBySerial(serial)
+        // 👇 EXACT MATCH LOGIC (False positives fix)
+        return repo.getAll().first().firstOrNull { c ->
+            c.serialNo.split(",").map { it.trim() }.contains(serial)
+        }
     }
 
     suspend fun saveWarrantySerial(serial: String, mfgDate: String): Boolean {
@@ -81,23 +85,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: Exception) { false }
     }
 
-    // 👇 FIXED: Firebase Auth check ke sath Cloud se delete
     fun deleteWarranty(serialNo: String) {
         viewModelScope.launch {
-            // 1. Pehle local database se delete karo
             warrantyDao.deleteBySerial(serialNo)
             backupData()
             
-            // 2. Phir Cloud se delete karne ki koshish karo
             try {
                 val auth = FirebaseAuth.getInstance()
-                if (auth.currentUser == null) {
-                    auth.signInAnonymously().await() // Agar logged out hai to login karo
-                }
+                if (auth.currentUser == null) auth.signInAnonymously().await()
                 FirebaseFirestore.getInstance().collection("warranty_cards").document(serialNo).delete().await()
-            } catch (e: Exception) {
-                e.printStackTrace() // Agar net nahi hai to ignore karo, local se to delete ho hi gaya
-            }
+            } catch (e: Exception) { e.printStackTrace() }
         }
     }
 
@@ -115,26 +112,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun getById(id: Long) = repo.getById(id)
 
-    // 👇 FIXED: Customer delete karne ka logic
     fun deleteCustomer(id: Long, onDone: () -> Unit) {
         viewModelScope.launch { 
             val c = repo.getById(id)
-            
-            // 1. Local se delete karo
             repo.deleteById(id) 
             backupData()
             
-            // 2. Cloud se delete karo
             if (c != null) {
                 try {
                     val auth = FirebaseAuth.getInstance()
-                    if (auth.currentUser == null) {
-                        auth.signInAnonymously().await()
-                    }
+                    if (auth.currentUser == null) auth.signInAnonymously().await()
                     FirebaseFirestore.getInstance().collection("customers").document(c.createdAt.toString()).delete().await()
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                }
+                } catch (e: Exception) { e.printStackTrace() }
             }
             onDone()
         }
@@ -148,17 +137,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // 👇 FIX 1: Sirf tab sync karega jab DB khaali ho (Deleted data wapas nahi aayega)
     fun syncFromFolder(onComplete: () -> Unit = {}) {
         viewModelScope.launch {
-            val backup = StorageManager.loadBackupJson(getApplication())
-            if (backup != null) {
-                for (c in backup.customers) { repo.insert(c) }
-                for (w in backup.warrantyCards) { warrantyDao.insert(w) }
+            val hasData = repo.getAll().first().isNotEmpty()
+            if (!hasData) {
+                val backup = StorageManager.loadBackupJson(getApplication())
+                if (backup != null) {
+                    for (c in backup.customers) { repo.insert(c) }
+                    for (w in backup.warrantyCards) { warrantyDao.insert(w) }
+                }
             }
             onComplete()
         }
     }
 
+    // 👇 FIX 2: Pagination lagaya hai taaki bada data crash na kare
     fun restoreFromCloud(onResult: (Boolean, String) -> Unit) {
         viewModelScope.launch {
             try {
@@ -173,62 +167,50 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 var current = 0
                 _restoreProgress.value = RestoreProgress(current, total)
 
-                for (doc in cSnap.documents) {
-                    try {
-                        val id = doc.getLong("id") ?: 0L
-                        val name = doc.getString("name") ?: ""
-                        val address = doc.getString("address") ?: ""
-                        val mobile = doc.getString("mobile") ?: ""
-                        val serialNo = doc.getString("serialNo") ?: ""
-                        val dateOfSale = doc.getString("dateOfSale") ?: ""
-                        val dateOfInvoice = doc.getString("dateOfInvoice") ?: ""
-                        val createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis()
-
-                        @Suppress("UNCHECKED_CAST")
-                        val billImagesList = doc.get("billImages") as? List<String> ?: emptyList()
-                        val billImagesJson = gson.toJson(billImagesList)
-
-                        @Suppress("UNCHECKED_CAST")
-                        val warrantyImagesList = doc.get("warrantyImages") as? List<String> ?: emptyList()
-                        val warrantyImagesJson = gson.toJson(warrantyImagesList)
-
-                        val customer = Customer(
-                            id = id,
-                            name = name,
-                            address = address,
-                            mobile = mobile,
-                            serialNo = serialNo,
-                            dateOfSale = dateOfSale,
-                            dateOfInvoice = dateOfInvoice,
-                            billImages = billImagesJson,
-                            warrantyImages = warrantyImagesJson,
-                            synced = true,
-                            createdAt = createdAt
-                        )
-                        repo.insert(customer)
-                    } catch (e: Exception) {
-                        e.printStackTrace()
+                // Fetch Customers in Chunks
+                var lastDoc: DocumentSnapshot? = null
+                var hasMore = true
+                while (hasMore) {
+                    var query = firestore.collection("customers").limit(50)
+                    if (lastDoc != null) query = query.startAfter(lastDoc)
+                    
+                    val chunk = query.get().await()
+                    if (chunk.isEmpty) break
+                    
+                    for (doc in chunk.documents) {
+                        try {
+                            val customer = Customer(
+                                id = doc.getLong("id") ?: 0L,
+                                name = doc.getString("name") ?: "",
+                                address = doc.getString("address") ?: "",
+                                mobile = doc.getString("mobile") ?: "",
+                                serialNo = doc.getString("serialNo") ?: "",
+                                dateOfSale = doc.getString("dateOfSale") ?: "",
+                                dateOfInvoice = doc.getString("dateOfInvoice") ?: "",
+                                billImages = gson.toJson(doc.get("billImages") as? List<String> ?: emptyList<String>()),
+                                warrantyImages = gson.toJson(doc.get("warrantyImages") as? List<String> ?: emptyList<String>()),
+                                synced = true,
+                                createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis()
+                            )
+                            repo.insert(customer)
+                        } catch (e: Exception) { e.printStackTrace() }
+                        current++
+                        _restoreProgress.value = RestoreProgress(current, total)
                     }
-                    current++
-                    _restoreProgress.value = RestoreProgress(current, total)
+                    lastDoc = chunk.documents.lastOrNull()
+                    hasMore = chunk.size() == 50
                 }
 
+                // Fetch Warranties
                 for (doc in wSnap.documents) {
                     try {
-                        val serialNo = doc.getString("serialNo") ?: ""
-                        val mfgDate = doc.getString("mfgDate") ?: ""
-                        val createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis()
-                        
-                        val warranty = WarrantyCard(
-                            serialNo = serialNo,
-                            mfgDate = mfgDate,
-                            createdAt = createdAt,
+                        warrantyDao.insert(WarrantyCard(
+                            serialNo = doc.getString("serialNo") ?: "",
+                            mfgDate = doc.getString("mfgDate") ?: "",
+                            createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis(),
                             synced = true
-                        )
-                        warrantyDao.insert(warranty)
-                    } catch (e: Exception) {
-                        e.printStackTrace()
-                    }
+                        ))
+                    } catch (e: Exception) { e.printStackTrace() }
                     current++
                     _restoreProgress.value = RestoreProgress(current, total)
                 }
