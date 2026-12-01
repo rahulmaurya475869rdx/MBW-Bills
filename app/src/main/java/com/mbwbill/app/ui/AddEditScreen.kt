@@ -85,7 +85,6 @@ fun AddEditScreen(
 
     var fullScreenImage by remember { mutableStateOf<String?>(null) }
 
-    // 👇 Duplicate Check State
     var showDuplicateDialog by remember { mutableStateOf(false) }
     var existingCustomer by remember { mutableStateOf<Customer?>(null) }
 
@@ -118,7 +117,7 @@ fun AddEditScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (customerId == 0L) "Naya Customer" else "Edit Customer") },
+                title = { Text(if (customerId == 0L) "New Customer" else "Edit Customer") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(imageVector = Icons.Default.ArrowBack, contentDescription = "Back")
@@ -135,7 +134,7 @@ fun AddEditScreen(
                 .verticalScroll(rememberScrollState())
         ) {
             OutlinedTextField(value = name, onValueChange = { name = it },
-                label = { Text("Customer Naam *") }, modifier = Modifier.fillMaxWidth())
+                label = { Text("Customer Name *") }, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(value = address, onValueChange = { address = it },
                 label = { Text("Address") }, modifier = Modifier.fillMaxWidth())
@@ -184,7 +183,7 @@ fun AddEditScreen(
             Spacer(Modifier.height(16.dp))
 
             ImageListSection(
-                label = "Bill Image (1 ya zyada)",
+                label = "Bill Images",
                 images = billImages,
                 onAdd = { billImages = billImages + it },
                 onRemove = { i -> billImages = billImages.toMutableList().also { it.removeAt(i) } },
@@ -201,26 +200,22 @@ fun AddEditScreen(
             )
             Spacer(Modifier.height(20.dp))
 
-            // 👇 SAVE BUTTON WITH DUPLICATE CHECK
             Button(
                 onClick = {
                     val finalSerial = serialList.filter { it.isNotBlank() }.joinToString(", ")
                     if (name.isBlank() || mobile.isBlank() || finalSerial.isBlank()) {
-                        Toast.makeText(context, "Naam, Mobile aur Serial No bharna zaroori hai!", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "Name, Mobile and Serial Number are required!", Toast.LENGTH_SHORT).show()
                         return@Button
                     }
                     
                     scope.launch {
                         val firstSerial = serialList.firstOrNull { it.isNotBlank() } ?: ""
-                        // Check karo ki ye serial DB me pehle se hai kya
                         val existing = viewModel.findCustomerBySerial(firstSerial)
                         
                         if (existing != null && existing.id != customerId) {
-                            // Agar naya add kar rahe ho aur serial match ho gaya
                             existingCustomer = existing
                             showDuplicateDialog = true
                         } else {
-                            // Normal Save
                             val c = Customer(
                                 id = customerId,
                                 name = name.trim(),
@@ -247,13 +242,12 @@ fun AddEditScreen(
         }
     }
 
-    // 👇 DUPLICATE WARNING DIALOG
     if (showDuplicateDialog && existingCustomer != null) {
         AlertDialog(
             onDismissRequest = { showDuplicateDialog = false },
             title = { Text("Serial No. Already Exists!") },
             text = { 
-                Text("Ye serial number '${existingCustomer?.name}' ke naam se pehle se save hai. Kya aap isko overwrite karna chahte hain?") 
+                Text("This serial number is already saved under '${existingCustomer?.name}'. Do you want to overwrite it?") 
             },
             confirmButton = {
                 Button(
@@ -261,7 +255,6 @@ fun AddEditScreen(
                         showDuplicateDialog = false
                         val finalSerial = serialList.filter { it.isNotBlank() }.joinToString(", ")
                         
-                        // Purane customer ki ID use karke naya data update karo
                         val c = Customer(
                             id = existingCustomer!!.id, 
                             name = name.trim(), 
@@ -289,7 +282,6 @@ fun AddEditScreen(
         )
     }
 
-    // Full Screen Image Viewer
     if (fullScreenImage != null) {
         var scale by remember { mutableStateOf(1f) }
         var offset by remember { mutableStateOf(Offset.Zero) }
@@ -412,8 +404,8 @@ fun ImageListSection(
     if (showSourceDialog) {
         AlertDialog(
             onDismissRequest = { showSourceDialog = false },
-            title = { Text("Image Source Choose Karein") },
-            text = { Text("Camera se photo lein ya gallery se select karein") },
+            title = { Text("Select Image Source") },
+            text = { Text("Take a photo or select from gallery") },
             confirmButton = {
                 TextButton(onClick = {
                     showSourceDialog = false
