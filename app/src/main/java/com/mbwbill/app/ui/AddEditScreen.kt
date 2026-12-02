@@ -11,6 +11,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -45,6 +46,9 @@ import com.mbwbill.app.viewmodel.MainViewModel
 import com.yalantis.ucrop.UCrop
 import kotlinx.coroutines.launch
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -77,6 +81,11 @@ fun AddEditScreen(
 
     var dateOfSale by rememberSaveable { mutableStateOf("") }
     var dateOfInvoice by rememberSaveable { mutableStateOf("") }
+    
+    // 👇 Date Picker Dialogs ki state
+    var showDateOfSalePicker by remember { mutableStateOf(false) }
+    var showDateOfInvoicePicker by remember { mutableStateOf(false) }
+
     var billImages by rememberSaveable(stateSaver = listSaverInstance) { mutableStateOf(emptyList()) }
     var warrantyImages by rememberSaveable(stateSaver = listSaverInstance) { mutableStateOf(emptyList()) }
 
@@ -136,8 +145,9 @@ fun AddEditScreen(
             OutlinedTextField(value = address, onValueChange = { address = it },
                 label = { Text("Address") }, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
+            // 👇 Mobile Number Optional Text
             OutlinedTextField(value = mobile, onValueChange = { mobile = it },
-                label = { Text("Mobile Number *") }, modifier = Modifier.fillMaxWidth())
+                label = { Text("Mobile Number (Optional)") }, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(12.dp))
 
             Text("Serial No (Max 5)", fontSize = 14.sp, fontWeight = FontWeight.Bold)
@@ -172,11 +182,37 @@ fun AddEditScreen(
             }
 
             Spacer(Modifier.height(8.dp))
-            OutlinedTextField(value = dateOfSale, onValueChange = { dateOfSale = it },
-                label = { Text("Date of Sale (YYYY-MM-DD) *") }, modifier = Modifier.fillMaxWidth())
+            
+            // 👇 DATE OF SALE PICKER
+            OutlinedTextField(
+                value = dateOfSale,
+                onValueChange = {},
+                readOnly = true,
+                label = { Text("Date of Sale (YYYY/MM/DD) *") },
+                trailingIcon = { Icon(Icons.Default.DateRange, contentDescription = "Pick Date") },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pointerInput(Unit) {
+                        detectTapGestures(onTap = { showDateOfSalePicker = true })
+                    }
+            )
+            
             Spacer(Modifier.height(8.dp))
-            OutlinedTextField(value = dateOfInvoice, onValueChange = { dateOfInvoice = it },
-                label = { Text("Date of Invoice (optional)") }, modifier = Modifier.fillMaxWidth())
+            
+            // 👇 DATE OF INVOICE PICKER
+            OutlinedTextField(
+                value = dateOfInvoice,
+                onValueChange = {},
+                readOnly = true,
+                label = { Text("Date of Invoice (optional)") },
+                trailingIcon = { Icon(Icons.Default.DateRange, contentDescription = "Pick Date") },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pointerInput(Unit) {
+                        detectTapGestures(onTap = { showDateOfInvoicePicker = true })
+                    }
+            )
+            
             Spacer(Modifier.height(16.dp))
 
             ImageListSection(
@@ -202,8 +238,9 @@ fun AddEditScreen(
             Button(
                 onClick = {
                     val finalSerial = serialList.filter { it.isNotBlank() }.joinToString(", ")
-                    if (name.isBlank() || mobile.isBlank() || finalSerial.isBlank()) {
-                        Toast.makeText(context, "Name, Mobile and Serial Number are required!", Toast.LENGTH_SHORT).show()
+                    // 👇 Mobile number ki condition hata di hai
+                    if (name.isBlank() || finalSerial.isBlank() || dateOfSale.isBlank()) {
+                        Toast.makeText(context, "Name, Serial Number and Date of Sale are required!", Toast.LENGTH_SHORT).show()
                         return@Button
                     }
                     
@@ -238,6 +275,47 @@ fun AddEditScreen(
                 modifier = Modifier.fillMaxWidth().height(52.dp)
             ) { Text("Save", fontSize = 16.sp) }
             Spacer(Modifier.height(24.dp))
+        }
+    }
+
+    // 👇 DATE PICKER DIALOGS
+    if (showDateOfSalePicker) {
+        val datePickerState = rememberDatePickerState()
+        DatePickerDialog(
+            onDismissRequest = { showDateOfSalePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    datePickerState.selectedDateMillis?.let {
+                        dateOfSale = formatDateToYYYYMMDD(it)
+                    }
+                    showDateOfSalePicker = false
+                }) { Text("OK") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDateOfSalePicker = false }) { Text("Cancel") }
+            }
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
+
+    if (showDateOfInvoicePicker) {
+        val datePickerState = rememberDatePickerState()
+        DatePickerDialog(
+            onDismissRequest = { showDateOfInvoicePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    datePickerState.selectedDateMillis?.let {
+                        dateOfInvoice = formatDateToYYYYMMDD(it)
+                    }
+                    showDateOfInvoicePicker = false
+                }) { Text("OK") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDateOfInvoicePicker = false }) { Text("Cancel") }
+            }
+        ) {
+            DatePicker(state = datePickerState)
         }
     }
 
@@ -294,7 +372,6 @@ fun AddEditScreen(
                         .pointerInput(Unit) {
                             detectTransformGestures { _, pan, zoom, _ ->
                                 scale = (scale * zoom).coerceIn(1f, 5f)
-                                // 👇 IMAGE CENTER LOCK LOGIC
                                 val maxX = (size.width * (scale - 1)) / 2
                                 val maxY = (size.height * (scale - 1)) / 2
                                 offset = Offset(
@@ -403,7 +480,6 @@ fun ImageListSection(
                         ) {
                             Icon(imageVector = Icons.Default.Close, contentDescription = "Remove", tint = MaterialTheme.colorScheme.error)
                         }
-                        // 👇 Thumbnail Share Button
                         IconButton(
                             onClick = { onShareClick(path) },
                             modifier = Modifier.align(Alignment.BottomEnd).size(24.dp).background(Color.Black.copy(alpha=0.5f), shape = androidx.compose.foundation.shape.CircleShape)
@@ -470,4 +546,10 @@ private fun parseList(json: String): List<String> {
     return try {
         Gson().fromJson(json, Array<String>::class.java).toList()
     } catch (e: Exception) { emptyList() }
+}
+
+// 👇 Helper function Date ko YYYY/MM/DD format me badalne ke liye
+private fun formatDateToYYYYMMDD(millis: Long): String {
+    val formatter = SimpleDateFormat("yyyy/MM/dd", Locale.getDefault())
+    return formatter.format(Date(millis))
 }
