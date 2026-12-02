@@ -18,10 +18,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.listSaver
@@ -187,7 +184,8 @@ fun AddEditScreen(
                 images = billImages,
                 onAdd = { billImages = billImages + it },
                 onRemove = { i -> billImages = billImages.toMutableList().also { it.removeAt(i) } },
-                onImageClick = { fullScreenImage = it }
+                onImageClick = { fullScreenImage = it },
+                onShareClick = { shareImage(context, it) }
             )
             Spacer(Modifier.height(12.dp))
 
@@ -196,7 +194,8 @@ fun AddEditScreen(
                 images = warrantyImages,
                 onAdd = { warrantyImages = warrantyImages + it },
                 onRemove = { i -> warrantyImages = warrantyImages.toMutableList().also { it.removeAt(i) } },
-                onImageClick = { fullScreenImage = it }
+                onImageClick = { fullScreenImage = it },
+                onShareClick = { shareImage(context, it) }
             )
             Spacer(Modifier.height(20.dp))
 
@@ -295,7 +294,13 @@ fun AddEditScreen(
                         .pointerInput(Unit) {
                             detectTransformGestures { _, pan, zoom, _ ->
                                 scale = (scale * zoom).coerceIn(1f, 5f)
-                                offset += pan
+                                // 👇 IMAGE CENTER LOCK LOGIC
+                                val maxX = (size.width * (scale - 1)) / 2
+                                val maxY = (size.height * (scale - 1)) / 2
+                                offset = Offset(
+                                    x = (offset.x + pan.x).coerceIn(-maxX, maxX),
+                                    y = (offset.y + pan.y).coerceIn(-maxY, maxY)
+                                )
                             }
                         }
                         .graphicsLayer(
@@ -304,11 +309,13 @@ fun AddEditScreen(
                         ),
                     contentScale = ContentScale.Fit
                 )
-                IconButton(
-                    onClick = { fullScreenImage = null },
-                    modifier = Modifier.align(Alignment.TopEnd).padding(16.dp)
-                ) {
-                    Icon(imageVector = Icons.Default.Close, contentDescription = "Close", tint = Color.White)
+                Row(modifier = Modifier.align(Alignment.TopEnd).padding(16.dp)) {
+                    IconButton(onClick = { shareImage(context, fullScreenImage!!) }) {
+                        Icon(Icons.Default.Share, contentDescription = "Share", tint = Color.White)
+                    }
+                    IconButton(onClick = { fullScreenImage = null }) {
+                        Icon(imageVector = Icons.Default.Close, contentDescription = "Close", tint = Color.White)
+                    }
                 }
             }
         }
@@ -321,7 +328,8 @@ fun ImageListSection(
     images: List<String>,
     onAdd: (String) -> Unit,
     onRemove: (Int) -> Unit,
-    onImageClick: (String) -> Unit
+    onImageClick: (String) -> Unit,
+    onShareClick: (String) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -394,6 +402,13 @@ fun ImageListSection(
                             modifier = Modifier.size(24.dp).align(Alignment.TopEnd)
                         ) {
                             Icon(imageVector = Icons.Default.Close, contentDescription = "Remove", tint = MaterialTheme.colorScheme.error)
+                        }
+                        // 👇 Thumbnail Share Button
+                        IconButton(
+                            onClick = { onShareClick(path) },
+                            modifier = Modifier.align(Alignment.BottomEnd).size(24.dp).background(Color.Black.copy(alpha=0.5f), shape = androidx.compose.foundation.shape.CircleShape)
+                        ) {
+                            Icon(Icons.Default.Share, contentDescription = "Share", tint = Color.White, modifier = Modifier.size(14.dp))
                         }
                     }
                 }
