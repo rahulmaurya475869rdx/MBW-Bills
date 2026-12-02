@@ -11,7 +11,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -82,7 +81,6 @@ fun AddEditScreen(
     var dateOfSale by rememberSaveable { mutableStateOf("") }
     var dateOfInvoice by rememberSaveable { mutableStateOf("") }
     
-    // 👇 Date Picker Dialogs ki state
     var showDateOfSalePicker by remember { mutableStateOf(false) }
     var showDateOfInvoicePicker by remember { mutableStateOf(false) }
 
@@ -145,7 +143,6 @@ fun AddEditScreen(
             OutlinedTextField(value = address, onValueChange = { address = it },
                 label = { Text("Address") }, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
-            // 👇 Mobile Number Optional Text
             OutlinedTextField(value = mobile, onValueChange = { mobile = it },
                 label = { Text("Mobile Number (Optional)") }, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(12.dp))
@@ -183,35 +180,43 @@ fun AddEditScreen(
 
             Spacer(Modifier.height(8.dp))
             
-            // 👇 DATE OF SALE PICKER
-            OutlinedTextField(
-                value = dateOfSale,
-                onValueChange = {},
-                readOnly = true,
-                label = { Text("Date of Sale (YYYY/MM/DD) *") },
-                trailingIcon = { Icon(Icons.Default.DateRange, contentDescription = "Pick Date") },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .pointerInput(Unit) {
-                        detectTapGestures(onTap = { showDateOfSalePicker = true })
-                    }
-            )
+            // 👇 FIXED DATE OF SALE PICKER
+            Box(modifier = Modifier.fillMaxWidth()) {
+                OutlinedTextField(
+                    value = dateOfSale,
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("Date of Sale (YYYY/MM/DD) *") },
+                    trailingIcon = { Icon(Icons.Default.DateRange, contentDescription = "Pick Date") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                // Ye invisible box click catch karega
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .clickable { showDateOfSalePicker = true }
+                )
+            }
             
             Spacer(Modifier.height(8.dp))
             
-            // 👇 DATE OF INVOICE PICKER
-            OutlinedTextField(
-                value = dateOfInvoice,
-                onValueChange = {},
-                readOnly = true,
-                label = { Text("Date of Invoice (optional)") },
-                trailingIcon = { Icon(Icons.Default.DateRange, contentDescription = "Pick Date") },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .pointerInput(Unit) {
-                        detectTapGestures(onTap = { showDateOfInvoicePicker = true })
-                    }
-            )
+            // 👇 FIXED DATE OF INVOICE PICKER
+            Box(modifier = Modifier.fillMaxWidth()) {
+                OutlinedTextField(
+                    value = dateOfInvoice,
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("Date of Invoice (optional)") },
+                    trailingIcon = { Icon(Icons.Default.DateRange, contentDescription = "Pick Date") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                // Ye invisible box click catch karega
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .clickable { showDateOfInvoicePicker = true }
+                )
+            }
             
             Spacer(Modifier.height(16.dp))
 
@@ -238,7 +243,6 @@ fun AddEditScreen(
             Button(
                 onClick = {
                     val finalSerial = serialList.filter { it.isNotBlank() }.joinToString(", ")
-                    // 👇 Mobile number ki condition hata di hai
                     if (name.isBlank() || finalSerial.isBlank() || dateOfSale.isBlank()) {
                         Toast.makeText(context, "Name, Serial Number and Date of Sale are required!", Toast.LENGTH_SHORT).show()
                         return@Button
@@ -278,7 +282,6 @@ fun AddEditScreen(
         }
     }
 
-    // 👇 DATE PICKER DIALOGS
     if (showDateOfSalePicker) {
         val datePickerState = rememberDatePickerState()
         DatePickerDialog(
@@ -548,7 +551,6 @@ private fun parseList(json: String): List<String> {
     } catch (e: Exception) { emptyList() }
 }
 
-// 👇 Helper function Date ko YYYY/MM/DD format me badalne ke liye
 private fun formatDateToYYYYMMDD(millis: Long): String {
     val formatter = SimpleDateFormat("yyyy/MM/dd", Locale.getDefault())
     return formatter.format(Date(millis))
