@@ -38,13 +38,12 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             var currentItem = 0
             setProgress(workDataOf("current" to currentItem, "total" to totalItems, "status" to "Syncing data..."))
 
-            // 👇 1. Sync Customers (Yahan Image Upload hota hai)
             for (c in unsyncedCustomers) {
-                setProgress(workDataOf("current" to currentItem, "total" to totalItems, "status" to "Uploading images for ${c.name}..."))
+                setProgress(workDataOf("current" to currentItem, "total" to totalItems, "status" to "Checking images for ${c.name}..."))
                 
-                // Agar image fail hui to yahan Exception aayega aur direct catch block me jayega
-                val billUrls = uploadImages(c.billImages) 
-                val warrantyUrls = uploadImages(c.warrantyImages)
+                // Agar images pehle se cloud pe hain (http se start hoti hain) toh upload skip karo
+                val billUrls = processImages(c.billImages) 
+                val warrantyUrls = processImages(c.warrantyImages)
 
                 setProgress(workDataOf("current" to currentItem, "total" to totalItems, "status" to "Saving ${c.name}..."))
 
@@ -62,7 +61,6 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 setProgress(workDataOf("current" to currentItem, "total" to totalItems, "status" to "Syncing data..."))
             }
 
-            // 👇 2. Sync Warranty
             for (w in unsyncedWarranty) {
                 setProgress(workDataOf("current" to currentItem, "total" to totalItems, "status" to "Syncing Warranty Card..."))
                 val data = hashMapOf(
@@ -77,22 +75,33 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
             Result.success()
         } catch (e: IOException) {
-            if (runAttemptCount < 3) Result.retry() else Result.failure(workDataOf("error" to "Network error. Check internet."))
+            // Network issue: 3 baar fail hone ke baad stop karega
+            if (runAttemptCount < 3) Result.retry() 
+            else Result.failure(workDataOf("error" to "Network error. Sync stopped after 3 retries."))
         } catch (e: Exception) {
             e.printStackTrace()
-            // 👇 Yahan hum exact error message bhej rahe hain UI ko
+            // Baki koi bhi error aaye toh turant stop karega aur UI ko bata dega
             Result.failure(workDataOf("error" to (e.message ?: "Unknown Sync Error")))
         }
     }
 
-    private fun uploadImages(json: String): List<String> {
+    private fun processImages(json: String): List<String> {
         if (json.isBlank() || json == "[]") return emptyList()
         val paths: Array<String> = Gson().fromJson(json, Array<String>::class.java)
-        val uploadedUrls = mutableListOf<String>()
+        val finalUrls = mutableListOf<String>()
+        
         for (p in paths) {
-            if (p.isBlank()) continue // Agar koi khali path hai toh skip karo
-            uploadedUrls.add(CloudinaryUploader.upload(applicationContext, p)) // Agar fail hua toh Exception aayega
+            if (p.isBlank()) continue 
+            
+            // 👇 MAGIC FIX: Agar path pehle se http (Cloudinary URL) hai, toh upload mat karo, direct save karo
+            if (p.startsWith("http")) {
+                finalUrls.add(p)
+            } else {
+                // Agar local path hai toh upload karo
+                val url = CloudinaryUploader.upload(applicationContext, p) 
+                finalUrls.add(url)
+            }
         }
-        return uploadedUrls
+        return finalUrls
     }
 }
