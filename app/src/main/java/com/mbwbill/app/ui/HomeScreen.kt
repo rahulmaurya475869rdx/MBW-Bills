@@ -81,7 +81,8 @@ fun HomeScreen(
                     syncTotal = info.progress.getInt("total", 0)
                     syncStatus = info.progress.getString("status") ?: "Syncing..."
                     
-                    if (info.state.isFinished) {
+                    // 👇 FIX: Agar worker fail ho jaye ya cancel ho jaye toh UI reset ho
+                    if (info.state.isFinished || info.state == WorkInfo.State.FAILED || info.state == WorkInfo.State.CANCELLED) {
                         syncing = false
                         if (info.state == WorkInfo.State.SUCCEEDED) {
                             snackbarHostState.showSnackbar("Sync Completed Successfully!")
@@ -243,7 +244,6 @@ fun HomeScreen(
                 }
             } else {
                 if (customers.isEmpty() && warrantyCards.isEmpty()) {
-                    // 👇 NO RECORDS FOUND MESSAGE
                     Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                         Text("No Records Found for \"$query\"", fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
