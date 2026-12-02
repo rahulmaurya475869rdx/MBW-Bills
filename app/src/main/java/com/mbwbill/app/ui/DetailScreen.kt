@@ -11,9 +11,14 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -32,7 +37,12 @@ import coil.compose.AsyncImage
 import com.google.gson.Gson
 import com.mbwbill.app.data.Customer
 import com.mbwbill.app.viewmodel.MainViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
+import java.net.URL
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -84,9 +94,19 @@ fun DetailScreen(
                 InfoRow("Sync Status", if (c.synced) "✅ Synced" else "⏳ Not synced")
 
                 Spacer(Modifier.height(12.dp))
-                ImageSection("Bill Images", c.billImages, onImageClick = { fullScreenImage = it }, onShareClick = { shareImage(context, it) })
+                ImageSection(
+                    title = "Bill Images", 
+                    json = c.billImages, 
+                    onImageClick = { fullScreenImage = it }, 
+                    onShareClick = { shareImage(context, it) }
+                )
                 Spacer(Modifier.height(12.dp))
-                ImageSection("Warranty Cards", c.warrantyImages, onImageClick = { fullScreenImage = it }, onShareClick = { shareImage(context, it) })
+                ImageSection(
+                    title = "Warranty Cards", 
+                    json = c.warrantyImages, 
+                    onImageClick = { fullScreenImage = it }, 
+                    onShareClick = { shareImage(context, it) }
+                )
             }
 
             if (confirmDelete) {
@@ -125,7 +145,7 @@ fun DetailScreen(
                         .pointerInput(Unit) {
                             detectTransformGestures { _, pan, zoom, _ ->
                                 scale = (scale * zoom).coerceIn(1f, 5f)
-                                // 👇 IMAGE CENTER LOCK LOGIC
+                                // Image Center Lock Logic
                                 val maxX = (size.width * (scale - 1)) / 2
                                 val maxY = (size.height * (scale - 1)) / 2
                                 offset = Offset(
@@ -141,10 +161,17 @@ fun DetailScreen(
                     contentScale = ContentScale.Fit
                 )
                 Row(modifier = Modifier.align(Alignment.TopEnd).padding(16.dp)) {
-                    IconButton(onClick = { shareImage(context, fullScreenImage!!) }) {
+                    IconButton(
+                        onClick = { shareImage(context, fullScreenImage!!) },
+                        modifier = Modifier.background(Color.Black.copy(alpha = 0.5f), shape = CircleShape)
+                    ) {
                         Icon(Icons.Default.Share, contentDescription = "Share", tint = Color.White)
                     }
-                    IconButton(onClick = { fullScreenImage = null }) {
+                    Spacer(Modifier.width(8.dp))
+                    IconButton(
+                        onClick = { fullScreenImage = null },
+                        modifier = Modifier.background(Color.Black.copy(alpha = 0.5f), shape = CircleShape)
+                    ) {
                         Icon(imageVector = Icons.Default.Close, contentDescription = "Close", tint = Color.White)
                     }
                 }
@@ -178,10 +205,13 @@ private fun ImageSection(title: String, json: String, onImageClick: (String) -> 
                     contentDescription = null,
                     modifier = Modifier.size(110.dp).clickable { onImageClick(p) } 
                 )
-                // 👇 Thumbnail Share Button
+                // Thumbnail Share Button
                 IconButton(
                     onClick = { onShareClick(p) },
-                    modifier = Modifier.align(Alignment.TopEnd).size(28.dp).background(Color.Black.copy(alpha=0.5f), shape = androidx.compose.foundation.shape.CircleShape)
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(28.dp)
+                        .background(Color.Black.copy(alpha=0.5f), shape = CircleShape)
                 ) {
                     Icon(Icons.Default.Share, contentDescription = "Share", tint = Color.White, modifier = Modifier.size(16.dp))
                 }
@@ -190,29 +220,49 @@ private fun ImageSection(title: String, json: String, onImageClick: (String) -> 
     }
 }
 
-// 👇 GLOBAL SHARE FUNCTION
+// 👇 NAYA SHARE FUNCTION: Internet image ko download karke bhejega
 fun shareImage(context: Context, pathOrUrl: String) {
-    try {
-        if (pathOrUrl.startsWith("http")) {
-            val intent = Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                putExtra(Intent.EXTRA_TEXT, pathOrUrl)
-            }
-            context.startActivity(Intent.createChooser(intent, "Share Image Link"))
-        } else {
-            val uri = if (pathOrUrl.startsWith("content://")) {
-                Uri.parse(pathOrUrl)
+    val scope = CoroutineScope(Dispatchers.Main)
+    
+    if (pathOrUrl.startsWith("http")) {
+        Toast.makeText(context, "Downloading image to share...", Toast.LENGTH_SHORT).show()
+    }
+
+    scope.launch {
+        try {
+            val uri = if (pathOrUrl.startsWith("http")) {
+                // Agar internet (Cloudinary) ka link hai, toh pehle download karo
+                withContext(Dispatchers.IO) {
+                    val tempFile = File(context.cacheDir, "share_${System.currentTimeMillis()}.jpg")
+                    val connection = URL(pathOrUrl).openConnection()
+                    connection.connect()
+                    
+                    connection.getInputStream().use { input ->
+                        tempFile.outputStream().use { output ->
+                            input.copyTo(output)
+                        }
+                    }
+                    FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", tempFile)
+                }
             } else {
-                FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", File(pathOrUrl))
+                // Agar local phone ki file hai
+                if (pathOrUrl.startsWith("content://")) {
+                    Uri.parse(pathOrUrl)
+                } else {
+                    FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", File(pathOrUrl))
+                }
             }
+
+            // Share Intent (Image file ke roop mein bhejne ke liye)
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "image/*"
                 putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             context.startActivity(Intent.createChooser(intent, "Share Image"))
+            
+        } catch (e: Exception) {
+            Toast.makeText(context, "Share failed: ${e.message}", Toast.LENGTH_SHORT).show()
         }
-    } catch (e: Exception) {
-        Toast.makeText(context, "Cannot share this image: ${e.message}", Toast.LENGTH_SHORT).show()
     }
 }
