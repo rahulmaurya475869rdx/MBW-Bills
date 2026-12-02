@@ -87,7 +87,6 @@ fun HomeScreen(
                             snackbarHostState.showSnackbar("Sync Completed Successfully!")
                             viewModel.backupData()
                         } else {
-                            // 👇 Exact Cloudinary ya Network Error yahan dikhega
                             val errorMsg = info.outputData.getString("error") ?: "Sync Failed! Check internet."
                             snackbarHostState.showSnackbar(errorMsg)
                         }
@@ -138,7 +137,7 @@ fun HomeScreen(
                         onClick = {
                             syncing = true
                             syncCurrent = 0
-                            syncTotal = 1 // Fake 1 taaki UI turant "0 / 1" dikhaye
+                            syncTotal = 1
                             syncStatus = "Starting..."
                             val req = OneTimeWorkRequestBuilder<SyncWorker>()
                                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
@@ -194,7 +193,6 @@ fun HomeScreen(
                 })
             )
 
-            // 👇 SYNC PROGRESS CARD
             if (syncing || restoring) {
                 val current = if (syncing) syncCurrent else restoreProgress?.current ?: 0
                 val total = if (syncing) syncTotal else restoreProgress?.total ?: 0
